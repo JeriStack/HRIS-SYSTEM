@@ -7,15 +7,15 @@
 **Enterprise Human Resource Information System (HRIS), Statutory Leave Engine &amp; DSA Workbench**
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.2%20--%208.5-2563EB.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net/)
-[![Database](https://img.shields.io/badge/Database-MySQL%208.0%20InnoDB%20(49%20Tables)-F59E0B.svg?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![Database](https://img.shields.io/badge/Database-MySQL%208.0%20InnoDB%20(50%20Tables)-F59E0B.svg?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Architecture](https://img.shields.io/badge/Architecture-4--Tier%20MVC%20%2B%20DDD%20%7C%203--Role%20RBAC-10B981.svg?style=flat-square)](docs/01-core/ARCHITECTURE.md)
-[![Backend Tests](https://img.shields.io/badge/PHPUnit-764%20Tests%20(0%20Failures)-16A34A.svg?style=flat-square)](docs/04-quality-assurance/testing-strategy.md)
+[![Backend Tests](https://img.shields.io/badge/PHPUnit-772%20Tests%20(0%20Failures)-16A34A.svg?style=flat-square)](docs/04-quality-assurance/testing-strategy.md)
 [![Code Style](https://img.shields.io/badge/PSR--12%20%26%20PHPStan-0%20Errors-22C55E.svg?style=flat-square)](docs/04-quality-assurance/testing-strategy.md)
-[![UI Tests](https://img.shields.io/badge/Selenium%20E2E-45%20Tests%20Passed%20(Chrome%20%7C%20Brave)-16A34A.svg?style=flat-square)](e2e-tests/README.md)
+[![UI Tests](https://img.shields.io/badge/Selenium%20E2E-45%20Tests%20(Chrome%20%7C%20Brave)-16A34A.svg?style=flat-square)](e2e-tests/README.md)
 
 [**Documentation Hub**](docs/README.md) &middot;
 [**Architecture & Structure**](#-architecture--repository-structure) &middot;
-[**User Manual**](docs/01-core/USER-MANUAL.md) &middot;
+[**User Manual**](docs/01-core/user-manual.md) &middot;
 [**Quick-Start & CLI Commands**](#-quick-start-guide--essential-cli-commands) &middot;
 [**Automated Tests**](#-running-automated-tests--quality-gates) &middot;
 [**Defense Guide**](docs/06-defense/project-defense-guide.md)
@@ -24,10 +24,10 @@
 
 <blockquote>
   <p align="justify">
-    <strong>NEXORA HR</strong> (<em>People. Processes. Progress.</em>) is a production-grade Enterprise Human Resource Information System (HRIS), Statutory Leave Management Platform, and Data Structures &amp; Algorithms (DSA) Workbench engineered with native PHP 8.5, MySQL 8.0 (InnoDB), and Domain-Driven Design (DDD). Designed to unify organizational workforce operations with rigorous computer science fundamentals, the platform enforces a fail-closed, database-driven three-role access model (<code>admin</code>, <code>hr</code>, and <code>employee</code>) backed by 44 granular permissions, continuous session-state verification, and a SHA-256 hash-chained tamper-evident audit trail.
+    <strong>NEXORA HR</strong> (<em>People. Processes. Progress.</em>) is a production-grade Enterprise Human Resource Information System (HRIS), Statutory Leave Management Platform, and Data Structures &amp; Algorithms (DSA) Workbench engineered with native PHP 8.5 (pinned to <code>8.5.12</code> in Docker), MySQL 8.0 (InnoDB), and Domain-Driven Design (DDD). Designed to unify organizational workforce operations with rigorous computer science fundamentals, the platform enforces a fail-closed, database-driven three-role access model (<code>admin</code>, <code>hr</code>, and <code>employee</code>) backed by 69 granular permissions, continuous session-state verification, and a SHA-256 hash-chained tamper-evident audit trail.
   </p>
   <p align="justify">
-    Across its role-scoped workspaces, NEXORA HR delivers end-to-end employee lifecycle management, a Philippine statutory and company leave ledger protected by pessimistic row-level locking (<code>SELECT ... FOR UPDATE</code>), Smart Email OTP and RFC 6238 TOTP Multi-Factor Authentication with cryptographic trusted-device rotation, anti-enumeration password recovery, tokenized pre-login assistance (<code>AUTH-YYYY-NNNNN</code>), Employee-to-HR Help &amp; Support with conflict-of-interest-isolated confidential workplace complaints (<code>SUP-YYYY-NNNNN</code>), HR-to-Admin technical escalation ticketing (<code>HR-SUP-YYYY-XXXXXXXX</code>), and scheduled/targeted Company Announcements with employee read and acknowledgment receipts (<code>ANN-YYYY-XXXXXXXX</code>). Real-time notifications are broadcast in under 100ms via a Ratchet WebSocket server (:8090), Transactional Outbox, and MySQL-backed Queue Worker, orchestrated inside a multi-container Docker Compose stack with Nginx, Prometheus, Grafana, and OpenAPI 3.0 documentation.
+    Across its role-scoped workspaces, NEXORA HR delivers end-to-end employee lifecycle management, a Philippine statutory and company leave ledger protected by pessimistic row-level locking (<code>SELECT ... FOR UPDATE</code>), Smart Email OTP and RFC 6238 TOTP Multi-Factor Authentication with cryptographic trusted-device rotation and fail-closed production encryption (<code>TOTP_ENCRYPTION_KEY</code>), anti-enumeration password recovery, tokenized pre-login assistance (<code>AUTH-YYYY-NNNNN</code>), a unified Help &amp; Support Hub (<code>/auth/help</code>), Employee-to-HR Help &amp; Support with conflict-of-interest-isolated confidential workplace complaints (<code>SUP-YYYY-NNNNN</code>), HR-to-Admin technical escalation ticketing (<code>HR-SUP-YYYY-XXXXXXXX</code>), and scheduled/targeted Company Announcements with employee read and acknowledgment receipts (<code>ANN-YYYY-XXXXXXXX</code>). Real-time notifications are broadcast in under 100ms via a Ratchet WebSocket server (<code>:8090</code>), Transactional Outbox, and MySQL-backed Queue Worker, orchestrated inside a 13-container Docker Compose stack with Nginx, Prometheus, Grafana, Mailpit, and OpenAPI 3.0 documentation.
   </p>
 </blockquote>
 
@@ -57,11 +57,11 @@
     <tr>
       <td align="center"><strong><a href="docs/01-core/ARCHITECTURE.md">ARCHITECTURE.md</a></strong></td>
       <td align="justify">
-        <strong>System Architecture Specification:</strong> Documents the custom 4-tier MVC and Domain-Driven Design (DDD) bounded contexts, 49-table MySQL 8.0 InnoDB schema, pessimistic row-level concurrency locking (<code>SELECT ... FOR UPDATE</code>), Transactional Outbox WebSocket pipeline (:8090), Dedicated Cron Scheduler container, and MySQL Queue Worker.
+        <strong>System Architecture Specification:</strong> Documents the custom 4-tier MVC and Domain-Driven Design (DDD) bounded contexts, 50-table MySQL 8.0 InnoDB schema, pessimistic row-level concurrency locking (<code>SELECT ... FOR UPDATE</code>), Transactional Outbox WebSocket pipeline (:8090), Dedicated Cron Scheduler container, and MySQL Queue Worker.
       </td>
     </tr>
     <tr>
-      <td align="center"><strong><a href="docs/01-core/USER-MANUAL.md">USER-MANUAL.md</a></strong></td>
+      <td align="center"><strong><a href="docs/01-core/user-manual.md">user-manual.md</a></strong></td>
       <td align="justify">
         <strong>Three-Role User Manual:</strong> Provides step-by-step operational guides for Administrators (<code>/admin/*</code>), HR Officers (<code>/hr/*</code>), and Employees (<code>/employee/*</code>) covering account provisioning, RBAC governance, leave filing and FIFO adjudication, multi-tier support ticketing, company announcements, and validation messages.
       </td>
@@ -75,13 +75,13 @@
     <tr>
       <td align="center"><strong><a href="docs/01-core/DESIGN.md">DESIGN.md</a></strong></td>
       <td align="justify">
-        <strong>UI/UX Design System:</strong> Establishes the Cobalt Blue and Deep Slate enterprise visual language, typography scale, 8px spatial grid, responsive App Shell, native <code>&lt;dialog&gt;</code> and semantic table patterns, Light/Dark Mode token parity, and WCAG 2.2 AA accessibility compliance.
+        <strong>Modern &amp; Responsive UI/UX Design Guidelines:</strong> Establishes NEXORA HR's <em>Executive Ledger</em> visual language (aligned with root <a href="DESIGN.md"><code>DESIGN.md</code></a>), featuring Mobile-First 6-tier breakpoints (<code>320px</code>–<code>1536px+</code>), Cobalt Authority &amp; Slate tokens, Light Mode default with calibrated Dark Mode parity, <code>4px</code> spacing increments, fluid <code>clamp()</code> typography, <code>44×44px</code> touch targets, 3-record dashboard previews, collapsed-by-default <code>&lt;details&gt;</code> disclosures, and WCAG 2.2 AA accessibility compliance.
       </td>
     </tr>
     <tr>
       <td align="center"><strong><a href="docs/01-core/TASK.md">TASK.md</a></strong></td>
       <td align="justify">
-        <strong>Development Roadmap &amp; Milestone Tracker:</strong> Tracks engineering execution across Phases 1–16 and scope addenda (<code>v3.1</code>–<code>v3.3</code>), live quality gate metrics (<code>764</code> PHPUnit tests, <code>45</code> Selenium E2E tests, <code>0</code> PHPStan/PSR-12 regressions), and production release readiness.
+        <strong>Development Roadmap &amp; Milestone Tracker:</strong> Tracks engineering execution across Phases 1–16 and scope addenda (<code>v3.1</code>–<code>v3.3</code>), quality gate coverage (<code>772</code> PHPUnit tests, <code>45</code> Selenium E2E tests, <code>0</code> PHPStan/PSR-12 regressions), and production release readiness.
       </td>
     </tr>
     <tr>
@@ -136,7 +136,7 @@
   </li>
   <li>
     <p align="justify">
-      🗄️ <strong><a href="docs/02-technical/database/database-schema.md">Database Architecture &amp; ERD</a></strong> (<code>docs/02-technical/database/database-schema.md</code>): Catalogs all 49 MySQL 8.0 InnoDB tables, the editable <a href="docs/02-technical/database/erd.mmd">Mermaid Entity-Relationship Diagram (<code>erd.mmd</code>)</a>, foreign key referential integrity, composite indexes, idempotent SQL migrations, and pessimistic row-level locking (<code>SELECT ... FOR UPDATE</code>).
+      🗄️ <strong><a href="docs/02-technical/database/database-schema.md">Database Architecture &amp; ERD</a></strong> (<code>docs/02-technical/database/database-schema.md</code>): Catalogs all 50 MySQL 8.0 InnoDB tables, the editable <a href="docs/02-technical/database/erd.mmd">Mermaid Entity-Relationship Diagram (<code>erd.mmd</code>)</a>, foreign key referential integrity, composite indexes, 17 idempotent SQL migrations, and pessimistic row-level locking (<code>SELECT ... FOR UPDATE</code>).
     </p>
   </li>
   <li>
@@ -146,7 +146,7 @@
   </li>
   <li>
     <p align="justify">
-      🧪 <strong><a href="docs/04-quality-assurance/test-plan-and-results.md">Quality Assurance, Testing Strategy &amp; Audit Reports</a></strong> (<code>docs/04-quality-assurance/</code>): Presents verified execution results across <code>764</code> PHPUnit tests (<code>4,078</code> assertions), <code>45</code> Selenium E2E browser tests, PHPStan static analysis, PSR-12 coding standard enforcement, the <a href="docs/04-quality-assurance/testing-strategy.md">Testing Strategy Guide</a>, and the <a href="docs/04-quality-assurance/functional-audit-report.md">Full-System Functional Audit Report</a>.
+      🧪 <strong><a href="docs/04-quality-assurance/test-plan-and-results.md">Quality Assurance, Testing Strategy &amp; Audit Reports</a></strong> (<code>docs/04-quality-assurance/</code>): Covers <code>772</code> PHPUnit tests (<code>4,106</code> assertions), <code>45</code> Selenium E2E browser tests, PHPStan static analysis, PSR-12 coding standard enforcement, the <a href="docs/04-quality-assurance/testing-strategy.md">Testing Strategy Guide</a>, and the <a href="docs/04-quality-assurance/functional-audit-report.md">Full-System Functional Audit Report</a>.
     </p>
   </li>
   <li>
@@ -177,7 +177,7 @@
 <ul>
   <li>
     <p align="justify">
-      🛡️ <strong>Dynamic 3-Role RBAC &amp; Least-Privilege Governance (<code>ADR-012</code> / <code>ADR-013</code>):</strong> Enforces fail-closed, database-driven access control across three mutually exclusive roles—<strong>Administrator</strong> (<code>/admin/dashboard</code>, <code>/admin/users*</code>, <code>/admin/roles</code>, <code>/admin/support*</code>), <strong>HR Officer</strong> (<code>/hr/dashboard</code>, <code>/hr/employees*</code>, <code>/hr/announcements*</code>, <code>/hr/support*</code>, <code>/hr/help*</code>), and <strong>Employee</strong> (<code>/employee/dashboard</code>, <code>/employee/profile</code>, <code>/employee/announcements*</code>, <code>/support*</code>)—backed by 44 granular permissions in <code>Core\PermissionRegistry</code> and atomic role-permission auditing (<code>permission_audit_logs</code>).
+      🛡️ <strong>Dynamic 3-Role RBAC &amp; Least-Privilege Governance (<code>ADR-012</code> / <code>ADR-013</code>):</strong> Enforces fail-closed, database-driven access control across three mutually exclusive roles—<strong>Administrator</strong> (<code>/admin/dashboard</code>, <code>/admin/users*</code>, <code>/admin/roles</code>, <code>/admin/support*</code>), <strong>HR Officer</strong> (<code>/hr/dashboard</code>, <code>/hr/employees*</code>, <code>/hr/announcements*</code>, <code>/hr/support*</code>, <code>/hr/help*</code>), and <strong>Employee</strong> (<code>/employee/dashboard</code>, <code>/employee/profile</code>, <code>/employee/announcements*</code>, <code>/support*</code>)—backed by 69 granular permissions in <code>Core\PermissionRegistry</code> and atomic role-permission auditing (<code>permission_audit_logs</code>).
     </p>
   </li>
   <li>
@@ -222,7 +222,7 @@
   </li>
   <li>
     <p align="justify">
-      🧮 <strong>Custom DSA Laboratory, SHA-256 Audit Chain &amp; OpenAPI Portal:</strong> Features native PHP implementations of Singly Linked Lists, FIFO Queues, LIFO Stacks, Hash Tables, Binary Search Trees, and Merge, Quick, Insertion, Selection, Bubble, Binary, and Linear Search algorithms alongside a SHA-256 hash-chained tamper-evident audit trail (<code>Core\AuditService</code>), Prometheus metrics (<code>/metrics</code>), and an interactive Swagger UI portal (<code>/docs</code>).
+      🧮 <strong>Custom DSA Laboratory, SHA-256 Audit Chain &amp; OpenAPI Portal:</strong> Features native PHP implementations of Singly Linked Lists, FIFO Queues, LIFO Stacks, Hash Tables, Binary Search Trees, and Merge, Quick, Insertion, Selection, Bubble, Binary, and Linear Search algorithms alongside a SHA-256 hash-chained tamper-evident audit trail with secret redaction &amp; CSV formula-injection neutralization (<code>Core\AuditService</code>), env-aware Admin System Health probes &amp; internal-only Prometheus metrics (<code>/metrics</code>), and an interactive Swagger UI portal (<code>/docs</code> &amp; <code>/api/docs</code>).
     </p>
   </li>
 </ul>
@@ -257,7 +257,7 @@ flowchart TB
     end
 
     subgraph DataTier["Persistence & Isolated Storage Tier"]
-        MySQL[("MySQL 8.0 InnoDB (:3306 / Host :3307)\n49 Tables | Pessimistic Locking | outbox_events | queue_jobs")]
+        MySQL[("MySQL 8.0 InnoDB (:3306 / Host :3307)\n50 Tables | Pessimistic Locking | outbox_events | queue_jobs")]
         Storage[("Protected File Storage (storage/uploads/)\nLeave Docs | Support & Announcement Attachments")]
     end
 
@@ -317,14 +317,14 @@ HRIS-SYSTEM/
 ├── config/                                     # Environment-backed Configuration (app, database, mail, auth, announcements)
 ├── core/                                       # Framework Core (Router, Database, Session, RBAC, AuditService, CSRF)
 ├── database/                                   # Canonical Schema (schema.sql), Seeds (seed.sql) & SQL Migrations
-│   └── migrations/                             # Idempotent timestamped SQL migrations (2026_03 to 2026_11)
+│   └── migrations/                             # Idempotent timestamped SQL migrations (17 migrations)
 ├── docker/                                     # Container Configs (Nginx, MySQL Init, Scheduler, Prometheus, Grafana)
 ├── docs/                                       # 6-Pillar Authoritative Documentation Hub & OpenAPI 3.0 Specs
-│   ├── 01-core/                                # PRD, ARCHITECTURE, DESIGN, RULES, TASK, MEMORY, USER-MANUAL & modules/
+│   ├── 01-core/                                # PRD, ARCHITECTURE, DESIGN, RULES, TASK, MEMORY, user-manual & modules/
 │   ├── 02-technical/                           # Architecture, Database/ERD, Security, UML, Workflows, DSA & API
 │   ├── 03-operations/                          # Deployment, DevOps, Cron/Queue, Prometheus/Grafana & Troubleshooting
 │   ├── 04-quality-assurance/                   # Testing Strategy, QA Results, Performance Benchmarks & Functional Audit
-│   ├── 05-reference/                           # Domain Glossary & 44-Permission RBAC Reference Matrices
+│   ├── 05-reference/                           # Domain Glossary & 69-Permission RBAC Reference Matrices
 │   ├── 06-defense/                             # Defense Guide, Q&A Bank, Demo Script & Presentation Outline
 │   ├── api/                                    # Machine-readable OpenAPI 3.0 specs (openapi.yaml, openapi.json)
 │   └── screenshots/                            # Verified Portal Captures & DSA Benchmark SVG Graphs
@@ -334,11 +334,12 @@ HRIS-SYSTEM/
 ├── scripts/                                    # Operational Scripts (DB Backup/Restore, Smoke Tests & Scheduled Cron Jobs)
 ├── storage/                                    # Protected Non-Public Storage (Uploads, Attachments, Logs & Task Locks)
 ├── terraform/                                  # Modular Infrastructure-as-Code (Network & Sandbox Modules, Dev/Prod Envs)
-├── tests/                                      # PHPUnit Automated Test Suite (764 Unit, Integration & Feature Tests)
-├── docker-compose.yml                          # Local 11-Container Development & Observability Orchestration
+├── tests/                                      # PHPUnit Automated Test Suite (772 Unit, Integration & Feature Tests)
+├── DESIGN.md                                   # Root Authoritative UI/UX Design Guidelines (synced w/ docs/01-core/DESIGN.md)
+├── docker-compose.yml                          # Local 13-Container Development & Observability Orchestration
 ├── docker-compose.prod.yml                     # Hardened Production Container Orchestration
-├── Dockerfile                                  # PHP 8.5 Apache Application & Worker Container Image Definition
-├── Makefile                                    # Cross-Platform Developer Task Automation
+├── Dockerfile                                  # PHP 8.5.12 Apache Application & Worker Container Image Definition
+├── Makefile                                    # Cross-Platform Developer Task Automation (Windows & Linux)
 ├── phpcs.xml.dist                              # PSR-12 Coding Standard Ruleset
 ├── phpstan.neon.dist                           # PHPStan Static Analysis Configuration
 └── phpunit.xml                                 # Isolated Test Suite Configuration (DB_DATABASE=hris_test)
@@ -358,7 +359,7 @@ HRIS-SYSTEM/
     <tr>
       <td align="center"><code>public/</code> &amp; <code>core/</code></td>
       <td align="justify">
-        <strong>Front Controller, Routing &amp; Security Kernel:</strong> <code>public/index.php</code> dispatches every HTTP and REST API v1 request through <code>Core\Router</code>, enforcing <code>AuthMiddleware</code>, <code>RoleMiddleware</code>, <code>PermissionMiddleware</code>, <code>CsrfMiddleware</code>, continuous session verification (<code>Core\Session</code>), dynamic 44-permission evaluation (<code>Core\AuthorizationService</code>), and SHA-256 hash-chained audit logging (<code>Core\AuditService</code>).
+        <strong>Front Controller, Routing &amp; Security Kernel:</strong> <code>public/index.php</code> dispatches every HTTP and REST API v1 request through <code>Core\Router</code>, enforcing <code>AuthMiddleware</code>, <code>RoleMiddleware</code>, <code>PermissionMiddleware</code>, <code>CsrfMiddleware</code>, continuous session verification (<code>Core\Session</code>), dynamic 69-permission evaluation (<code>Core\AuthorizationService</code>), and SHA-256 hash-chained audit logging (<code>Core\AuditService</code>).
       </td>
     </tr>
     <tr>
@@ -394,7 +395,7 @@ HRIS-SYSTEM/
     <tr>
       <td align="center"><code>tests/</code> &amp; <code>e2e-tests/</code></td>
       <td align="justify">
-        <strong>Multi-Layer Automated Verification:</strong> Combines <code>764</code> PHPUnit unit, integration, and feature/security tests in <code>tests/</code> (isolated against <code>hris_test</code>) with <code>45</code> Python Selenium browser automation tests in <code>e2e-tests/</code> verifying desktop, mobile (<code>390x844</code>), and Light/Dark Mode workflows.
+        <strong>Multi-Layer Automated Verification:</strong> Combines <code>772</code> PHPUnit unit, integration, and feature/security tests in <code>tests/</code> (isolated against <code>hris_test</code>) with <code>45</code> Python Selenium browser automation tests in <code>e2e-tests/</code> verifying desktop, mobile (<code>390x844</code>), and Light/Dark Mode workflows.
       </td>
     </tr>
   </tbody>
@@ -612,7 +613,7 @@ stateDiagram-v2
 <h2 id="-quick-start-guide--essential-cli-commands" align="center">🚀 Quick-Start Guide &amp; Essential CLI Commands</h2>
 
 <p align="justify">
-  The recommended way to run <strong>NEXORA HR</strong> with its complete 11-container infrastructure (Nginx reverse proxy, PHP 8.5/Apache runtime, MySQL 8.0 InnoDB, Ratchet WebSocket server, Dedicated Cron Scheduler, Queue Worker, Mailpit SMTP, Swagger UI, phpMyAdmin, Prometheus, and Grafana) is via Docker Compose:
+  The recommended way to run <strong>NEXORA HR</strong> with its complete 13-container infrastructure (Nginx reverse proxy, PHP 8.5.12/Apache runtime, MySQL 8.0 InnoDB, Ratchet WebSocket server, Dedicated Cron Scheduler, Queue Worker, Mailpit SMTP, Swagger UI, phpMyAdmin, Nginx &amp; MySQL Prometheus exporters, Prometheus, and Grafana) is via Docker Compose:
 </p>
 
 ```bash
@@ -649,8 +650,9 @@ docker compose exec app php bin/create_admin_user.php \
 
 # Provision an additional HR Officer account via CLI
 docker compose exec app php bin/create_hr_user.php \
-  --username=hr02 \
-  --email=hr02@company.local \
+  --email=hr.lead@company.local \
+  --first-name="Jane" \
+  --last-name="Doe" \
   --password="Hr@Password123!"
 
 # ==============================================================================
@@ -660,8 +662,9 @@ docker compose exec app php bin/create_hr_user.php \
 # process-announcements, send-leave-reminders, cleanup-temp-files)
 docker compose exec app php bin/console schedule:list
 
-# Manually trigger all due scheduled tasks (with flock overlap protection)
+# Manually trigger one cron scheduler tick (via console or standalone dispatcher)
 docker compose exec app php bin/console schedule:run
+docker compose exec scheduler php bin/schedule-run.php
 
 # Inspect real-time MySQL job queue health (pending, reserved, failed_jobs)
 docker compose exec app php bin/console queue:status
@@ -699,15 +702,23 @@ bash scripts/backup/backup-db.sh
 bash scripts/restore/restore-db.sh backups/<backup_file>.sql.gz
 
 # ==============================================================================
-# 6. GNU Makefile Task Shortcuts
+# 6. GNU Makefile Task Shortcuts (Cross-Platform Windows 11 & Linux)
 # ==============================================================================
-make help       # Display all available automation targets
-make up         # Start all Docker services in the background
-make migrate    # Run pending database migrations inside the app container
-make test       # Execute the full PHPUnit test suite
-make lint       # Run PSR-12 baseline check and PHPStan static analysis
-make e2e        # Execute headless Selenium E2E browser suite
-make clean      # Safely purge disposable test caches and temporary reports
+make help          # Display all available automation targets
+make up            # Start all Docker services in the background
+make migrate       # Run pending database migrations inside the app container
+make schedule-run  # Execute one cron scheduler tick in the scheduler container
+make worker-once   # Process one batch of pending queue jobs
+make test          # Execute the full PHPUnit test suite (772 tests)
+make test-unit     # Execute fast PHPUnit Unit testsuite only
+make test-realtime # Run live WebSocket E2E tests on isolated hris_test DB
+make test-security # Run Audit Trail, RBAC/DRBAC, Cron, and Queue Worker suites
+make lint          # Run PSR-12 baseline check and PHPStan static analysis
+make audit         # Run Composer dependency security advisory check (--locked)
+make check         # Run full pre-push quality gate (lint + audit + test)
+make tf-validate   # Format check and validate root, dev, and prod Terraform configs
+make e2e           # Run headless Selenium E2E suite (auto-detects e2e-tests/.venv)
+make clean         # Safely purge disposable test caches and temporary reports
 ```
 
 <h3 align="center">Accessing Local Services</h3>
@@ -725,7 +736,7 @@ make clean      # Safely purge disposable test caches and temporary reports
     <tr>
       <td align="center"><strong>NEXORA HR Web App</strong></td>
       <td align="center"><a href="http://localhost:8080"><code>http://localhost:8080</code></a></td>
-      <td align="justify">Role Portals: <code>/admin/dashboard</code>, <code>/hr/dashboard</code>, <code>/employee/dashboard</code> (Prometheus metrics at <code>/metrics</code>)</td>
+      <td align="justify">Role Portals: <code>/admin/dashboard</code>, <code>/hr/dashboard</code>, <code>/employee/dashboard</code>, Help Hub at <code>/auth/help</code> (internal Prometheus metrics at <code>/metrics</code>)</td>
     </tr>
     <tr>
       <td align="center"><strong>Mailpit (Local SMTP / OTP)</strong></td>
@@ -782,7 +793,7 @@ make clean      # Safely purge disposable test caches and temporary reports
       <td align="center"><code>/hr/dashboard</code></td>
     </tr>
     <tr>
-      <td align="center"><code>sofia.reyes@company.local</code> (<code>emp003</code>)</td>
+      <td align="center"><code>sofia.reyes@company.local</code> (<code>hr02</code>)</td>
       <td align="center">Human Resources (<code>hr</code>)</td>
       <td align="center"><code>Admin@123</code></td>
       <td align="center"><code>/hr/dashboard</code></td>
@@ -794,7 +805,7 @@ make clean      # Safely purge disposable test caches and temporary reports
       <td align="center"><code>/employee/dashboard</code></td>
     </tr>
     <tr>
-      <td align="center"><code>maria.santos@company.local</code> (<code>emp002</code>)</td>
+      <td align="center"><code>maria.santos@company.local</code> (<code>emp005</code>)</td>
       <td align="center">Employee (<code>employee</code>)</td>
       <td align="center"><code>Employee@123</code></td>
       <td align="center"><code>/employee/dashboard</code></td>
@@ -811,36 +822,39 @@ make clean      # Safely purge disposable test caches and temporary reports
 
 <h2 id="-running-automated-tests--quality-gates" align="center">🧪 Running Automated Tests &amp; Quality Gates</h2>
 
-### 1. PHPUnit Automated Test Suite (764 Tests)
+### 1. PHPUnit Automated Test Suite (772 Tests)
 ```bash
 # Execute the full unit, integration, and feature test suite (against hris_test)
 php vendor/bin/phpunit
 
 # Run specific test suites (Domain Unit, Integration, or Feature/RBAC)
-php vendor/bin/phpunit tests/Unit
-php vendor/bin/phpunit tests/Integration
-php vendor/bin/phpunit tests/Feature
+php vendor/bin/phpunit --testsuite Unit
+php vendor/bin/phpunit --testsuite Integration
+php vendor/bin/phpunit --testsuite Feature
 
-# Run with readable testdox output and display warnings
-php vendor/bin/phpunit --testdox --display-warnings
+# Include live WebSocket E2E tests against an isolated throwaway server
+sh scripts/test-realtime-e2e.sh
 ```
 
 <div align="center">
   <table>
     <tr>
       <td align="center">
-        ✅ <kbd><strong>Current Verified Result: 764 tests, 4,078 assertions, 0 errors, 0 failures (100% pass rate).</strong></kbd>
+        ✅ <kbd><strong>Verified PHPUnit Suite: 772 tests, 4,106 assertions, 0 errors, 0 failures (3 live WS E2E tests run via scripts/test-realtime-e2e.sh).</strong></kbd>
       </td>
     </tr>
   </table>
 </div>
 
-### 2. PSR-12 Code Style &amp; PHPStan Static Analysis
+### 2. PSR-12 Code Style, PHPStan Static Analysis &amp; Dependency Audit
 ```bash
 # Run both PSR-12 baseline verification and PHPStan static analysis
 composer lint
 
-# Or run each quality gate individually
+# Audit locked Composer dependencies for known security advisories
+composer audit --locked
+
+# Or run each static check individually
 php bin/check-phpcs-baseline.php
 php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 ```
@@ -849,7 +863,7 @@ php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
   <table>
     <tr>
       <td align="center">
-        🛡️ <kbd><strong>Requirement: Must introduce 0 new PSR-12 violations against the project baseline and 0 PHPStan errors.</strong></kbd>
+        🛡️ <kbd><strong>Verified Checks: 0 new PSR-12 violations (230 / 259 baseline), 0 PHPStan errors, and 0 Composer security advisories.</strong></kbd>
       </td>
     </tr>
   </table>
