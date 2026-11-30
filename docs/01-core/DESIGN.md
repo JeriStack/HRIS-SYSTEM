@@ -234,16 +234,18 @@ components:
     padding: "20px"
 ---
 
-# HRIS-SYSTEM — Modern UI/UX Design Guidelines (NEXORA HR)
+# HRIS-SYSTEM — Modern & Responsive UI/UX Design Guidelines (NEXORA HR)
 
-**Design Philosophy:** Clean, Modern, Professional, Consistent, Accessible, and User-Centered.
-**Creative North Star:** **"The Executive Ledger"** — Authoritative, calm, high-trust operational clarity where every employee record, leave entitlement, and approval state reads with financial-grade precision.
+**Design Philosophy:** Clean, Modern, Professional, Mobile-First, Responsive, Adaptive, Consistent, Accessible, and User-Centered.
+**Creative North Star:** **"The Executive Ledger"** — Authoritative, calm, high-trust operational clarity where every employee record, leave entitlement, and approval state reads with financial-grade precision across desktop, tablet, and mobile devices.
 
 NEXORA HR rejects generic AI-generated dashboard patterns: glowing neon gradients, glassmorphism, `4px` colored side-tab borders (`border-left` stripes on cards, notification items, or toasts), decorative emoji icons, uppercase eyebrow kickers above headings, and nested 3-stat sub-boxes inside cards are prohibited across the platform.
 
 ---
 
-## 1. Core Design Principles
+## 1. Core & Responsive Design Principles
+
+### 1.1 Core UI/UX Principles
 
 Every interface must follow these principles:
 
@@ -251,10 +253,23 @@ Every interface must follow these principles:
 2. **Consistency** – Use the same typography, colors, spacing, components, and interaction patterns throughout the system.
 3. **Clarity** – Make important information easy to understand and locate. Every metric or profile attribute appears once per view; every screen exposes one unmistakable primary action.
 4. **Efficiency** – Minimize unnecessary clicks and steps when completing tasks.
-5. **Accessibility** – Ensure the interface is usable with keyboards, assistive technologies, and different visual needs (WCAG 2.2 AA by default).
+5. **Accessibility** – Ensure the interface is usable with keyboards, mouse, touch, assistive technologies, and different visual needs (WCAG 2.2 AA by default).
 6. **Responsiveness** – Support desktop, tablet, and mobile devices seamlessly.
 7. **Feedback** – Every meaningful user action must provide clear feedback.
 8. **Data Accuracy** – Never display fabricated statistics, statuses, timestamps, or records. Every feature and claim must correspond to live shipped capabilities and real data.
+
+### 1.2 Core Responsive Design Principles
+
+Every page and component must also satisfy these responsive engineering standards:
+
+1. **Mobile-First Development** – Design for smaller screens first, then progressively enhance the layout for larger screens.
+2. **Fluid Layouts** – Use flexible CSS Grid and Flexbox layouts that adapt continuously to available screen space.
+3. **Content Prioritization** – Display the most important information first and progressively reveal secondary information.
+4. **Consistent Experience** – Maintain the same visual identity, role workflows, and functionality across devices.
+5. **Touch-Friendly Interactions** – Ensure buttons, menus, and controls are comfortable to use on touchscreens (`>= 44 × 44` CSS px).
+6. **Accessible Navigation** – Support keyboard, mouse, touch, and assistive technologies at every viewport.
+7. **Performance Optimization** – Avoid unnecessarily large assets, excessive rendering, and expensive interactions.
+8. **No Horizontal Overflow** – Prevent unintended horizontal scrolling across the entire application.
 
 ---
 
@@ -275,36 +290,53 @@ Use a restrained, professional color palette paired with semantic design tokens 
 - **Information (Notice Cerulean):** `#0369A1` on `#F0F9FF` light / `#38BDF8` on `rgba(8, 47, 73, 0.55)` dark for informational messages, policy notices, and system alerts.
 
 Rules:
-- Avoid excessive gradients.
-- Avoid using multiple bright colors in one section.
+- Avoid excessive gradients and avoid using multiple bright colors in one section.
 - Maintain sufficient text/background contrast in both themes (no hardcoded dark-only or light-only text colors).
 - Use semantic colors consistently — never as decorative card themes or random icon backgrounds.
 - Do not communicate status through color alone; pair color with a dot/icon and clear text label.
 
-### 2.2 Typography
+### 2.2 Typography & Responsive Scaling
 
 Use a modern, readable zero-latency sans-serif font stack without unnecessary external font CDN dependencies:
 - **Display & UI Font:** `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` (or the native System UI Sans stack).
 - **Monospace / Reference Font:** `ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace` for employee codes (`EMP001`) and request IDs (`#10`).
 
-Establish consistent typography levels:
+Establish consistent typography levels and use fluid CSS `clamp()` where appropriate:
+
+```css
+.page-title {
+    font-size: clamp(1.5rem, 2vw + 1rem, 2rem);
+    line-height: 1.25;
+}
+
+.section-title {
+    font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+    line-height: 1.4;
+}
+
+.body-text {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+}
+```
+
+Typography scale reference:
 - **Page title / Metric numeral:** `24–30px` (`1.5rem`–`1.875rem`, `700` weight, `1.2`–`1.3` line-height, `-0.015em` tracking, `text-wrap: balance`).
-- **Section heading:** `18–22px` (`1.125rem`–`1.375rem`, `700` weight, `1.3` line-height).
+- **Section heading:** `18–22px` (`1.125rem`–`1.375rem`, `700` weight, `1.3`–`1.4` line-height).
 - **Card heading:** `15–18px` (`0.9375rem`–`1.125rem`, `600`–`700` weight, `1.35` line-height).
-- **Body text:** `14–16px` (`0.875rem`–`1rem`, `400`–`500` weight, `1.5` line-height, `text-wrap: pretty`, prose constrained to `60ch–70ch`).
+- **Body text:** `14–16px` (`0.875rem`–`1rem`, `400`–`500` weight, `1.5`–`1.6` line-height, `text-wrap: pretty`, prose constrained to `60ch–70ch`).
 - **Supporting text:** `12–14px` (`0.75rem`–`0.875rem`, `400`–`600` weight, `1.35`–`1.5` line-height).
 - **Form labels:** `13–14px` (`0.8125rem`–`0.875rem`, `600` weight).
 
 Rules:
-- Maintain readable line height.
-- Avoid excessively small descriptions.
-- Use font weight to establish hierarchy.
-- Avoid unnecessary uppercase text (reserve uppercase strictly for compact table `<th>` headers and summary strip labels; never place uppercase eyebrow kickers above page headings, hero headlines, or card titles).
+- Maintain readable font sizes and line heights on mobile; prevent headings from overflowing and allow long titles to wrap cleanly.
+- Avoid excessively small descriptions and avoid excessive text truncation (use ellipsis only when the full information remains accessible).
+- Use font weight to establish hierarchy; avoid unnecessary uppercase text (reserve uppercase strictly for compact table `<th>` headers and summary strip labels; never place uppercase eyebrow kickers above page headings, hero headlines, or card titles).
 - Do not use multiple font families without a clear reason.
 - **Tabular Numerals:** Always apply `font-variant-numeric: tabular-nums` (`.tabular-nums`) to leave balances, working-day counts, percentages, dates, phone numbers, and reference IDs.
 - **Prose Alignment:** Keep operational labels, checklists, and table cells left-aligned; on public entry cards where justified prose is explicitly specified (e.g., landing card summaries), use `text-align: justify; text-justify: inter-word`.
 
-### 2.3 Spacing and Layout
+### 2.3 Spacing Scale
 
 Use a consistent spacing scale based on `4px` increments:
 
@@ -320,22 +352,26 @@ Avoid excessive empty space, inconsistent card heights, and unnecessarily large 
 
 ---
 
-## 3. Layout and Navigation
+## 3. Responsive Layout Architecture & Navigation
 
-### 3.1 Dashboard Layout
+### 3.1 Responsive Breakpoint Standards
 
-Use a consistent application shell (`.app-shell`, `max-width: 1360px` fluid `.page-content` with `24px`–`32px` padding):
+Use a consistent breakpoint system throughout the application. These are design reference points, not rigid device definitions — components must adapt continuously between breakpoints.
 
-- Persistent sidebar navigation (`260px` expanded / `72px` collapsed icon rail via `#sidebarToggle`, `.sidebar-header` brand lockup).
-- Sticky top navigation/header (`.app-header`, `64px` height).
-- Breadcrumb navigation.
-- Main content area.
-- Page-specific actions.
-- Responsive navigation behavior.
+| Device Category | Viewport Width | Layout Behavior |
+|---|---:|---|
+| Small Mobile | `320–374px` | Single-column, compact layout |
+| Mobile | `375–767px` | Single-column, touch-optimized |
+| Tablet | `768–1023px` | Adaptive navigation and flexible grids |
+| Laptop | `1024–1279px` | Desktop layout with optimized spacing |
+| Desktop | `1280–1535px` | Full application layout |
+| Large Desktop | `1536px+` | Expanded content area with controlled maximum width |
 
-Admin, HR, and Employee interfaces must have appropriate navigation and server-enforced permissions.
+Suggested CSS breakpoints: `320px` (Small Mobile), `480px` (Mobile), `768px` (Tablet), `1024px` (Laptop), `1280px` (Desktop), `1536px` (Large Desktop).
 
-### 3.2 Page Structure
+### 3.2 Application Shell, Page Structure & Main Content Container
+
+Maintain a consistent application shell (`.app-shell`) with sidebar navigation, sticky top header (`.app-header`, `64px` height), breadcrumb navigation, fluid main content container (`.page-content`, `max-width: 1360px` on desktop), page-specific actions, and responsive navigation.
 
 Every page should follow a predictable hierarchy:
 
@@ -348,38 +384,77 @@ Every page should follow a predictable hierarchy:
 
 Do not repeat the same information in multiple sections unless there is a clear usability reason.
 
+**Main Content Container Rules:**
+- Use fluid widths and a controlled maximum content width (`max-width: 1360px` for operational dashboards); avoid fixed-width containers.
+- Prevent content from touching viewport edges and allow sections to stack naturally on smaller screens.
+
+| Screen | Horizontal Padding |
+|---|---:|
+| Small Mobile (`320–374px`) | `12–16px` |
+| Mobile (`375–767px`) | `16px` |
+| Tablet (`768–1023px`) | `20–24px` |
+| Desktop (`1024–1535px`) | `24–32px` |
+| Large Desktop (`1536px+`) | `32px` |
+
 ### 3.3 Responsive Navigation
 
-- **Desktop (`>= 1024px`):** Expandable/collapsible sidebar (`260px` ↔ `72px` rail), 4-column summary strips, and asymmetric 2-column workspace grids (`.emp-workspace-grid`, `.emp-profile-grid`, `.emp-apply-grid`).
-- **Tablet (`< 1024px`):** Collapsible sidebar; summary strips wrap cleanly to `2×2`; 2-column operational grids stack to a single column.
-- **Mobile (`< 768px`):** Off-canvas slide-over drawer (`inert` when closed, focus restored on `Escape`) or compact navigation; toolbars stack cleanly with full-width search inputs and `44px` minimum touch targets on `@media (pointer: coarse)`.
-- Preserve access to important actions (such as Sign In, Help & Support, and primary workflow actions) across all screen sizes.
+**Desktop (`>= 1024px`)**
+- Persistent sidebar (`260px` expanded ↔ `72px` collapsed icon rail via `#sidebarToggle`, `.sidebar-header` brand lockup).
+- Full navigation labels, consistent icons, clear active navigation state, and expandable navigation groups where appropriate.
+- Header actions visible; main content uses available horizontal space.
+
+**Tablet (`768–1023px`)**
+- Collapsible sidebar and compact navigation options.
+- Flexible content columns and reduced horizontal spacing.
+- Preserve access to frequently used features.
+
+**Mobile (`< 768px`)**
+- Sidebar becomes an off-canvas navigation drawer (`transform: translateX(-100%)` when closed) or compact navigation; never display desktop navigation in a compressed form.
+- Header contains clear open/close navigation triggers; close the drawer after navigation when appropriate.
+- Prevent background interaction (`inert` on closed drawers and background content when open), support `Escape` key and keyboard navigation, and restore focus to the trigger button.
+- Preserve access to important actions (Sign In, Help & Support, primary workflow actions) across all screen sizes.
+
+Navigation must remain consistent between Admin, HR, and Employee interfaces while respecting server-enforced permissions.
 
 ---
 
-## 4. Cards and Information Presentation
+## 4. Responsive Grid, Cards, and Modals
 
-Cards should be used when they improve information grouping, following a **Structural Hairline & Whisper Elevation** model (`1px solid` slate borders reinforced by subtle ambient shadows).
+### 4.1 Responsive Grid & Card System
 
-### Geometry & Elevation Tokens
+Use CSS Grid and Flexbox instead of fixed positioning, paired with NEXORA HR's **Structural Hairline & Whisper Elevation** model (`1px solid` slate borders + subtle ambient shadows).
+
+**Grid Behavior:**
+- **Mobile (`< 768px`):** `1` column.
+- **Tablet (`768–1023px`):** `2` columns when content permits (e.g., `2×2` summary strips; asymmetric workspace grids stack to `1` column when narrow).
+- **Desktop (`1024–1535px`):** `2–4` columns depending on content (e.g., 4-column `.emp-kpi-grid` / `.emp-summary-strip`, 3-column `.emp-category-grid`, asymmetric `.emp-workspace-grid`).
+- **Large Desktop (`1536px+`):** Expand columns only when additional columns improve readability.
+
+**Geometry & Elevation Tokens:**
 - **Radii:** `4px` (`--radius-sm`) for micro badges & `8px` progress tracks; `6px` (`--radius-md`) for buttons, inputs, & nav items; `8px` (`--radius-lg`) for inner panels, entitlement cards, & icon badges; `12px` (`--radius-xl`) for primary `.card`, `.emp-summary-strip`, & modals; `9999px` (`--radius-full`) for status pills, filter pills, & avatars.
 - **Shadows:** `--shadow-xs` (`0 1px 2px 0 rgba(15, 23, 42, 0.05)`) at rest; `--shadow-sm` on interactive hover lift; `--shadow-lg` for floating popovers/notification panels; `--shadow-xl` exclusively for modal dialogs.
 
-Rules:
-- Use consistent border radius, padding (`16px 24px` headers, `24px` bodies, `0` for full-bleed tables/lists), and elevation.
-- Keep card content concise and display each metric or profile field once per screen.
-- Avoid excessive card nesting and avoid placing every individual field inside a separate card.
+**Card Rules:**
+- Flexible width and height with consistent border radius, padding (`16px 24px` headers, `24px` bodies on desktop, compact on mobile, `0` for full-bleed tables/lists), and elevation.
+- Keep card content concise, display each metric or profile field once per screen, ensure proper text wrapping, and prevent clipped content.
+- Avoid excessive card nesting, avoid placing every individual field inside a separate card, avoid unnecessarily tall cards, and avoid forcing identical heights when content differs significantly (`align-items: start` on grids containing expandable disclosures).
 - Use subtle `1px solid` hairline borders and whisper shadows — never thick colored `border-left` side-tab stripes.
-- Maintain consistent alignment across sibling cards (`align-items: start` on grids containing independently expandable disclosures so opening one card never stretches siblings).
 
-### Dashboard Preview Limit
-
-For dashboard preview sections:
-
+**Dashboard Preview Limit:**
 - Display a maximum of **three recent records** by default.
 - Provide a clear **"View All"** action.
-- Use dedicated pages for complete datasets.
-- Avoid displaying large tables inside dashboard cards.
+- Use dedicated pages for complete datasets and compact layouts on mobile.
+- Avoid forcing desktop-sized tables into small dashboard cards.
+
+### 4.2 Responsive Modals and Dialogs
+
+Modals (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`) must adapt cleanly to the viewport:
+
+- **Desktop:** Centered dialog with appropriate maximum width and clear separation between content and actions.
+- **Tablet:** Flexible width with appropriate height constraints.
+- **Mobile:** Full-width or near-full-screen dialog when appropriate, respecting device safe areas (`env(safe-area-inset-*)`), keeping primary actions accessible, and allowing modal body content to scroll independently.
+- **Interaction & Focus:** Prevent background scrolling and interaction (`inert`) when open, support `Escape` dismissal where appropriate, and restore focus to the triggering element on close.
+- For complex multi-field forms, use a dedicated page or drawer instead of an oversized modal.
 
 ---
 
@@ -390,17 +465,14 @@ For dashboard preview sections:
 This applies to:
 - Help and Support descriptions.
 - Feature explanations.
-- Policy descriptions.
-- Leave type details.
-- Instructions and guidance.
-- Additional record information.
+- Policy descriptions and leave type details.
+- Instructions, form guidance, and frequently asked questions.
+- Additional employee or record information.
 - Supporting explanations inside forms and cards.
 
 ### 5.1 Default Appearance
 
-Show the essential information first.
-
-Keep supplementary descriptions **collapsed by default** unless they are essential to completing the task.
+Show the essential information first. Keep supplementary descriptions **collapsed by default** unless they are essential to completing the task.
 
 Example:
 
@@ -411,17 +483,15 @@ Example:
 
 When expanded, display the full explanation.
 
-### 5.2 Interaction Rules
+### 5.2 Interaction & Mobile Rules
 
 - Prefer native HTML `<details>` and `<summary>` disclosures (non-exclusive — omit `name` when users should be able to compare sibling cards side by side; never nest heading tags inside `<summary>`).
 - Use a chevron indicator (`::before` or inline SVG rotating `-90deg` closed → `0deg` open, or `0deg` → `180deg`) to communicate expand/collapse clearly.
-- Clicking the heading or its associated trigger must toggle the content.
+- Clicking the entire heading or its designated trigger must toggle the content.
 - Animate expansion subtly (e.g., `::details-content` with `interpolate-size: allow-keywords` and `transition-behavior: allow-discrete`, gated under `@media (prefers-reduced-motion: no-preference)`).
 - Maintain clear visual separation between the trigger/heading and expanded content.
-- Support full keyboard navigation (`Tab`, `Enter`, `Space`).
-- Provide accessible expanded/collapsed state information (`<details>` handles this natively; custom triggers must manage `aria-expanded` and `aria-controls`).
-- Ensure expanded content does not overflow its container.
-- Use consistent behavior across all modules.
+- Support full keyboard navigation (`Tab`, `Enter`, `Space`) and accessible expanded/collapsed state (`<details>` natively; `aria-expanded` + `aria-controls` on custom triggers).
+- Ensure content wraps naturally on mobile with zero clipped descriptions or horizontal overflow, and behave consistently across all modules.
 
 ### 5.3 Dropdown vs. Accordion
 
@@ -439,209 +509,157 @@ Do not use a `<select>` dropdown to display paragraphs of descriptive content.
 
 ### 5.4 Content Visibility
 
-Do not hide critical information inside collapsed sections.
-
-Important warnings, required instructions, current statuses, and essential form validation messages must remain visible.
+Do not hide critical information inside collapsed sections. Important warnings, required instructions, current statuses, and essential form validation messages must remain visible.
 
 ---
 
-## 6. Buttons and Actions
+## 6. Buttons, Actions, and Touch Targets
 
 Establish three primary button categories (`6px` radius / `--radius-md`, `600` weight, `8px` icon-to-label gap):
 
-**Primary (`.btn-primary`)**
-- Main page action (solid Cobalt Authority `#1D4ED8` light / `#3B82F6` dark with `#FFFFFF` text).
-- Examples: Save, Submit Request, Reset Password.
+- **Primary (`.btn-primary`):** Main page action (solid Cobalt Authority `#1D4ED8` light / `#3B82F6` dark with `#FFFFFF` text) — e.g., Save, Submit Request, Reset Password.
+- **Secondary (`.btn-secondary`):** Supporting action (neutral surface with `1px solid` slate border) — e.g., Cancel, View Details, Open Guide.
+- **Destructive (`.btn-danger` / `.btn-outline-danger`):** Irreversible or sensitive actions (Alert Crimson `#B91C1C` light / `#F87171` dark) — e.g., Delete, Deactivate, Revoke, Cancel Request.
 
-**Secondary (`.btn-secondary`)**
-- Supporting action (neutral surface with `1px solid` slate border).
-- Examples: Cancel, View Details, Open Guide.
+**Responsive Button Behavior:**
 
-**Destructive (`.btn-danger` / `.btn-outline-danger`)**
-- Irreversible or sensitive actions (Alert Crimson `#B91C1C` light / `#F87171` dark).
-- Examples: Delete, Deactivate, Revoke, Cancel Request.
+| Screen | Recommended Layout |
+|---|---|
+| Mobile | Full-width or stacked actions |
+| Tablet | Flexible or grouped actions |
+| Desktop | Inline actions where space permits |
 
 Rules:
-- Use clear action labels.
-- Avoid ambiguous labels such as "Click Here."
+- Enforce a minimum touch target of **`44 × 44` CSS pixels** on touchscreens (`@media (pointer: coarse)`), with sufficient spacing between adjacent actions — without making desktop buttons excessively large just to match mobile sizing.
+- Avoid placing destructive actions beside primary actions without adequate visual separation.
+- Use clear action labels (avoid ambiguous labels like "Click Here") and provide accessible names (`aria-label`) on all icon-only buttons.
 - Include hover, focus (`2px solid` outline with `2px` offset), active, disabled, and loading states.
-- Prevent accidental duplicate submissions (disable/lock submit controls during in-flight requests).
-- Require confirmation via an accessible dialog (`role="dialog"`, `aria-modal="true"`) for destructive operations.
+- Prevent accidental duplicate submissions and require confirmation via an accessible dialog for destructive operations.
 - **One Primary Action Rule:** Do not use multiple competing primary buttons in one action group.
 
 ---
 
-## 7. Forms and Input Fields
+## 7. Responsive Forms and Input Fields
 
-All forms must prioritize clarity and error prevention (`6px` radius, `9px 12px` padding, `1px solid` slate border, Cobalt Authority focus border with soft focus ring).
+All forms must prioritize clarity, touch ergonomics, and error prevention (`6px` radius, `9px 12px` padding, `1px solid` slate border, Cobalt Authority focus border with soft focus ring).
 
-Requirements:
-- Visible labels (`<label for="...">` explicitly associated with every control).
-- Appropriate input types (`email`, `password`, `date`, `search`, `tel`, `number`) and `autocomplete` attributes.
-- Helpful placeholders only when necessary (never as a replacement for labels).
-- Inline validation using `:user-invalid` and `[aria-invalid="true"]` (never bare `:invalid` painting untouched fields red) paired with live announcements (`role="alert"` or `aria-live="polite"`, such as the working-day calculator `.emp-calc-box`).
-- Clear required-field indicators.
-- Logical grouping of related fields.
-- Appropriate date and time controls.
-- Clear success and error messages.
+**Responsive Layout:**
+- **Desktop:** Use two-column layouts when fields are logically related; keep labels and controls consistently aligned with clean spacing.
+- **Tablet:** Reduce columns when available width becomes insufficient while maintaining readable input widths.
+- **Mobile:** Use a single-column layout by default, keep labels visible above controls, make controls comfortably touchable (`>= 44px`), prevent horizontal scrolling, use appropriate mobile keyboard types (`email`, `tel`, `number`, `search`, `date`), and stack action buttons cleanly.
 
-Validation rules:
-- Always validate on the server, not only in the browser.
-- Preserve valid input after validation errors (never wipe an entire form on a single field error).
-- Explain how to correct an invalid field.
-- Never expose sensitive system errors, SQL exceptions, or stack traces to users.
+**Requirements & Validation Rules:**
+- Visible labels (`<label for="...">` explicitly associated with every control), clear required-field indicators, logical grouping, and helpful placeholders only when necessary.
+- Ensure date, time, file, and select controls work reliably on mobile devices.
+- Inline validation using `:user-invalid` and `[aria-invalid="true"]` (never bare `:invalid` painting untouched fields red) paired with live announcements (`role="alert"` or `aria-live="polite"`, such as `.emp-calc-box`).
+- Always validate on the server, not only in the browser; preserve valid user input after validation errors; prevent duplicate submissions; explain how to correct invalid fields; never expose SQL errors, stack traces, or sensitive system details.
 
 ---
 
-## 8. Tables and Data Management
+## 8. Responsive Tables, Large Datasets, and Analytics
 
-Use consistent, professional data tables (`.data-table`: full-width ledger layout, `12px` uppercase column headers on subtle slate surface, `14px 20px` cell padding, `1px solid` row dividers, subtle row hover, right-aligned action columns, `.tabular-nums` on numeric/date/ID cells).
+### 8.1 Responsive Tables and Large Datasets
+
+Tables (`.data-table`: full-width ledger layout, `12px` uppercase column headers, `14px 20px` desktop cell padding, `1px solid` dividers, right-aligned actions, `.tabular-nums` on numeric/date/ID cells) must adapt deliberately across viewports. **Do not simply reduce table font sizes until all columns fit.**
+
+**Adaptive Strategies:**
+- **Desktop:** Full data table with search (`.emp-search-box`), filtering (`.emp-filter-pill` tablists with counts), sorting, pagination, appropriate column widths, and row-level actions.
+- **Tablet:** Hide or reposition low-priority columns where appropriate, keep key identifiers and actions accessible, and use horizontal scrolling only when necessary.
+- **Mobile:** Choose the presentation best suited to the dataset:
+  1. **Compact record cards** where card presentation improves scannability.
+  2. **Priority-column tables** for structured side-by-side comparisons.
+  3. **Horizontally scrollable table containers** when tabular relationships must be preserved without breaking page viewport width.
 
 Requirements:
-- Search (e.g., `.emp-search-box`).
-- Filtering (e.g., segmented `.emp-filter-pill` tablists with inline `.emp-filter-count` badges).
-- Sorting.
-- Pagination.
-- Clear column headings.
-- Row-level actions.
-- Empty states.
-- Loading states.
-- Error states.
+- Preserve all important information and make secondary details accessible through record detail views or disclosures.
+- Avoid excessive columns and unnecessary action buttons; keep filter controls usable on narrow screens.
+- For large datasets, use **server-side pagination, filtering, and sorting** (never load the entire dataset into the browser) and preserve filters/pagination during navigation where appropriate.
+- Always implement clear empty, loading, and error states.
 
-For large datasets:
-- Use server-side pagination, filtering, and sorting.
-- Avoid loading the entire dataset into the browser.
-- Preserve filters and pagination when navigating where appropriate.
-- Provide a responsive mobile presentation (stacked cards or clean horizontal scroll containers without breaking page viewport).
+### 8.2 Responsive Charts and Analytics
 
-Avoid excessive columns and unnecessary action buttons.
+Charts must remain readable across all screen sizes:
+- Use flexible chart containers, responsive legends, readable labels, and appropriate axis scaling.
+- Ensure tooltips work with both touch and pointer interactions.
+- Avoid overcrowded labels and never shrink charts to the point that information becomes unreadable.
+- Provide accessible summaries or tabular alternatives for important analytical data.
 
 ---
 
-## 9. Status and Notification Design
+## 9. Status, Notifications, and Responsive Feedback
 
-Use consistent dual-channel status indicators (`.badge`: `9999px` pill, `12px` `600` weight, `1px solid` semantic border, `6px` `.badge-dot` or stroke SVG icon + clear label) throughout the application.
+Use consistent dual-channel status indicators (`.badge`: `9999px` pill, `12px` `600` weight, `1px solid` semantic border, `6px` `.badge-dot` or stroke SVG icon + clear label) throughout the application:
+- Standard labels: `Pending`, `Approved`, `Rejected`, `Cancelled`, `Active`, `Inactive`, `Resolved`.
 
-Standard status labels:
-- Pending.
-- Approved.
-- Rejected.
-- Cancelled.
-- Active.
-- Inactive.
-- Resolved.
-
-Notification requirements (`.emp-notif-item` & `.rt-panel`):
-- Clear title.
-- Concise description.
-- Relevant tabular timestamp.
-- Read/unread state (Cobalt Ice `.is-unread` tint + `8px` Cobalt unread dot + inline `Mark Read` action).
-- Appropriate destination when clicked.
-
-Use toast notifications for short-lived feedback and persistent alerts for important information requiring attention.
+**Notification & Feedback Requirements (`.emp-notif-item`, `.rt-panel`, toasts, banners):**
+- Clear title, concise description, relevant tabular timestamp, read/unread state (Cobalt Ice `.is-unread` tint + `8px` unread dot + inline `Mark Read`), and appropriate destination when clicked.
+- Use temporary toast notifications for routine short-lived feedback and persistent alerts for important unresolved issues.
+- Adapt cleanly to narrow screens: never cover primary navigation or critical controls, wrap text cleanly with zero overflow, provide clear dismissal controls, and support screen readers (`role="status"` / `role="alert"`).
 
 ---
 
 ## 10. Loading, Empty, and Error States
 
-Every data-driven component must account for these four states:
+Every data-driven component must account for all four states across desktop, tablet, and mobile:
 
-**Loading**
-- Skeleton screens for content loading.
-- Progress indicators for longer operations.
-- Avoid unnecessary layout shifts (reserve dimensions / aspect ratios).
-
-**Empty (`.empty-state`)**
-- Centered container with a muted stroke SVG icon (`36px`–`40px`), clear `16px` title, and concise explanation (`<= 45ch`) of why no records are displayed.
-- Provide a relevant next action button when the user can resolve the empty state directly.
-- Do not display blank tables without explanation.
-
-**Error**
-- Explain what happened in user-friendly language.
-- Provide a recovery action (retry, reset filters, or contact support) when possible.
-- Avoid exposing SQL errors, stack traces, and internal implementation details.
-
-**Success**
-- Confirm the completed action.
-- Explain the result when necessary.
-- Update relevant interface data immediately.
+- **Loading:** Skeleton screens for content loading, progress indicators for longer operations, and reserved dimensions/aspect ratios to prevent cumulative layout shifts (CLS).
+- **Empty (`.empty-state`):** Centered container with muted stroke SVG icon (`36px`–`40px`), clear `16px` title, concise explanation (`<= 45ch`) of why no records are displayed, and a relevant next action button — never blank tables without explanation.
+- **Error:** User-friendly explanation of what happened and a recovery action (retry, reset filters, contact support) — never SQL errors, stack traces, or internal implementation details.
+- **Success:** Confirm the completed action, explain the result when necessary, and update relevant interface data immediately.
 
 ---
 
-## 11. Light and Dark Mode
+## 11. Light and Dark Mode (All Viewports)
 
 **Light mode must be the default for first-time users.**
 
 Requirements:
 - Provide a clear theme toggle across both public and authenticated surfaces.
-- Persist the user's theme preference (`localStorage` key `nexora_theme`, synced across tabs via the `storage` event).
-- Apply the selected theme consistently across every module via `[data-theme="light"]` / `[data-theme="dark"]` and synchronized `<meta name="color-scheme">` / CSS `color-scheme`.
-- Prevent theme flashing (FOUC) during page initialization by applying the saved theme synchronously in `<head>`.
-- Use semantic design tokens instead of hardcoded colors.
-- Ensure sufficient WCAG 2.2 AA contrast in both themes.
-
-Every component must support both themes, including:
-- Forms.
-- Tables.
-- Modals.
-- Dropdowns.
-- Accordions and disclosures.
-- Notifications.
-- Charts.
-- Tooltips.
-- Sidebar and navigation.
-
-Dark mode must be a complete, thoughtfully calibrated design variant — not simply an inverted light theme.
+- Persist the user's theme preference (`localStorage` key `nexora_theme`, synced across tabs via the `storage` event) and apply it synchronously in `<head>` to prevent FOUC.
+- Apply `[data-theme="light"]` / `[data-theme="dark"]` consistently with synchronized `<meta name="color-scheme">` and CSS `color-scheme`.
+- Use semantic design tokens instead of hardcoded colors and maintain WCAG 2.2 AA contrast at every breakpoint.
+- Dark mode must be a complete, calibrated design variant — not an inverted light theme — and **changing the viewport size or orientation must never break the currently selected theme**.
+- Every component must support both themes responsively: forms, tables, modals, dropdowns, accordions/disclosures, notifications, charts, tooltips, and sidebar/navigation.
 
 ---
 
 ## 12. Accessibility Standards
 
-Follow **WCAG 2.2 AA** as the accessibility target.
+Target **WCAG 2.2 AA** across all viewports and input modalities:
 
-Requirements:
-- Semantic HTML (`<header>`, `<nav>`, `<main>`, `<section>`, `<footer>`, `<details>`/`<summary>`, `<dl>`, `<table>`). Keep `<nav>` `aria-label` concise without repeating "navigation" (e.g., `Primary`, `Mobile`).
-- Keyboard-accessible interactions across every control, dropdown, accordion, and table filter.
-- Visible focus indicators (`2px solid` Cobalt Authority `:focus-visible` outline with `2px` offset).
-- Proper form labels and error associations (`aria-describedby`, `aria-invalid`, `role="alert"`).
-- Accessible modal and drawer behavior (`role="dialog"`, `aria-modal="true"`, `inert` on background content or closed mobile drawers, `Escape` dismissal, and focus restoration to the triggering button).
-- Appropriate ARIA attributes only when native HTML semantics are insufficient.
-- Sufficient color contrast (`>= 4.5:1` normal text, `>= 3:1` large text and UI components).
-- Alternative text for meaningful images (`alt=""` and `aria-hidden="true"` for decorative icons/SVGs).
-- Crisp uniform `24×24` (`2px` stroke) inline SVGs via `icon()` — never raw emoji characters (`📊`, `👤`, `⚖️`, `📅`, `🔔`, `🌙`, `☀️`, `⏳`).
-- Reduced-motion support.
-- Do not rely exclusively on color to communicate meaning.
+- Semantic HTML (`<header>`, `<nav>`, `<main>`, `<section>`, `<footer>`, `<details>`/`<summary>`, `<dl>`, `<table>`) with logical heading hierarchy and concise `<nav>` `aria-label` values (e.g., `Primary`, `Mobile`).
+- Full keyboard navigation across controls, drawers, modals, dropdowns, accordions, and table filters, with visible `:focus-visible` outlines (`2px solid` Cobalt Authority, `2px` offset).
+- Proper form labels, `aria-describedby`, `aria-invalid`, and live region announcements (`role="alert"` / `aria-live="polite"`).
+- Accessible modals and drawers (`role="dialog"`, `aria-modal="true"`, `inert` on closed drawers/background content, `Escape` dismissal, focus restoration).
+- Sufficient color contrast (`>= 4.5:1` normal text, `>= 3:1` large text and UI components) and zero reliance on color alone.
+- Alternative text for meaningful images (`alt=""` + `aria-hidden="true"` on decorative icons/SVGs) and uniform `24×24` (`2px` stroke) inline SVGs via `icon()` — never emoji characters (`📊`, `👤`, `⚖️`, `📅`, `🔔`, `🌙`, `☀️`, `⏳`).
+- Reduced-motion support (`@media (prefers-reduced-motion: no-preference)`).
+- **Browser Zoom & Text Resizing:** Test layouts at **200% zoom** and ensure all content remains usable without unnecessary horizontal scrolling.
 
 ---
 
-## 13. Motion and Interaction
+## 13. Motion, Interaction, and Performance Optimization
 
-Use subtle, purposeful animations that support orientation and feedback:
+### 13.1 Subtle, Purposeful Motion
+- Use `150–250ms` transitions (e.g., `cubic-bezier(0.22, 1, 0.36, 1)`) for hover feedback, sidebar collapse, modal transitions, and smooth accordion/disclosure expansion.
+- Throttle scroll handlers via `requestAnimationFrame` (no duplicate scroll listeners or layout thrashing).
+- Avoid excessive bouncing, unnecessary animated backgrounds, distracting transitions, animations that delay user actions, hiding content at `opacity: 0` before scrolling, or global `animation-duration: 0.01ms !important` overrides.
+- Gate spatial animations inside `@media (prefers-reduced-motion: no-preference)`.
 
-Recommended:
-- `150–250ms` transitions (e.g., `cubic-bezier(0.22, 1, 0.36, 1)`) for hover states, sidebar collapse, and interactive feedback.
-- Smooth accordion/disclosure expansion.
-- Subtle hover feedback.
-- Clear modal transitions.
-- Loading indicators for asynchronous operations.
-- `requestAnimationFrame`-throttled scroll handlers (no duplicate scroll listeners or layout thrashing).
-
-Avoid:
-- Excessive bouncing.
-- Unnecessary animated backgrounds or heavy hero background raster images.
-- Distracting transitions.
-- Animations that delay user actions or hide page content at `opacity: 0` before scrolling.
-- Global `animation-duration: 0.01ms !important` overrides or `content-visibility: auto` on above-the-fold/compact sections.
-
-Respect the user's reduced-motion preference by gating spatial motion inside `@media (prefers-reduced-motion: no-preference)`.
+### 13.2 Performance & Rendering Optimization
+- Optimize and appropriately size images (explicit `width`/`height`, `decoding="async"`, `loading="lazy"` for below-the-fold images only; keep hero canvases CSS-native with no heavy hero raster background).
+- Load only the CSS and JavaScript required by the current page and avoid unnecessary client-side JavaScript.
+- Use efficient CSS Grid/Flexbox layouts and prevent cumulative layout shifts (CLS).
+- Reserve `content-visibility: auto` strictly for large lists/feeds — never on above-the-fold or compact sections.
+- For data-intensive HRIS modules, prioritize efficient **server-side pagination, filtering, and query processing** over purely client-side optimizations; avoid rendering excessively large datasets in the DOM.
 
 ---
 
 ## 14. HRIS-Specific Design Consistency
 
-Apply this design standard consistently across all public and authenticated modules:
+Apply both the visual and responsive standards consistently across all public and authenticated modules while preserving role-specific workflows and authorization across every device:
 
-- **Public Landing & Entry Surface (Persuade Mode):** CSS-native Light/Dark hero canvas (no raster background image), unified Executive Ledger tokens, collapsed-by-default role capability dropdowns (`app/views/home/index.php`), and Login Gateway portal descriptions (`app/views/auth/login.php`).
+- **Public Landing & Entry Surface (Persuade Mode):** CSS-native Light/Dark hero canvas, unified Executive Ledger tokens, collapsed-by-default role capability dropdowns (`app/views/home/index.php`), and Login Gateway portal descriptions (`app/views/auth/login.php`).
 - **Authentication and Account Recovery:** Role-scoped login gateway, clean credential modals (`Need login help? Help & Support`), Email OTP verification, and Help & Support Hub (`/auth/help`, `/auth/forgot-password`, `/auth/otp-help`, `/auth/support/report`, `/auth/support/track`).
 - **HR Dashboard & Admin Governance.**
 - **Employee Dashboard** (4-card `.emp-kpi-grid`, 3-card `.emp-category-grid`, asymmetric `.emp-workspace-grid` respecting the 3-record preview limit).
@@ -653,11 +671,11 @@ Apply this design standard consistently across all public and authenticated modu
 - **Leave History.**
 - **Notifications** (real-time WebSocket `.rt-panel` and inbox `.emp-notif-item`).
 - **Help and Support** (authenticated employee/HR ticket triage and confidential complaint isolation).
-- **Reports.**
+- **Reports and Analytics.**
 - **Activity Logs and Audit Trails.**
 - **DSA Laboratory.**
 
-Admin, HR, and Employee pages must maintain the exact same design language while presenting their respective authorized workflows. Never expose developer-facing controls (such as raw `JSON API View` buttons or internal type codes) on standard Employee Workspace screens.
+Never expose developer-facing controls (such as raw `JSON API View` buttons or internal type codes) on standard Employee Workspace screens.
 
 ---
 
@@ -676,32 +694,72 @@ UI improvements must never replace backend security:
 
 ---
 
-## 16. Design Quality Assurance
+## 16. Quality Assurance & Responsive Testing Matrix
 
-Before considering any page or component complete, verify:
+### 16.1 Responsive Testing Matrix
 
+Every major page must be verified across the following viewport profiles (using actual devices when possible, not only browser DevTools):
+
+| Device Profile | Resolution |
+|---|---|
+| Small Mobile | `320 × 568` |
+| Standard Mobile | `375 × 812` |
+| Large Mobile | `430 × 932` |
+| Small Tablet | `768 × 1024` |
+| Large Tablet | `1024 × 1366` |
+| Laptop | `1366 × 768` |
+| Desktop | `1440 × 900` |
+| Large Desktop | `1920 × 1080` |
+
+Also verify:
+- Portrait and landscape orientations.
+- Browser zoom at **200%**.
+- Light and Dark themes.
+- Keyboard navigation and touch interactions.
+- Long text, edge-case strings, and unusually large datasets.
+- Loading, empty, and error states.
+- Mobile drawer and modal behavior.
+
+### 16.2 Design & Responsive Acceptance Criteria
+
+A page or component is not complete until it passes every check:
+
+- [ ] No unintended horizontal overflow at any supported viewport width or 200% zoom.
+- [ ] No clipped, overlapping, or truncated-without-access content.
 - [ ] Consistent typography, tabular numerals, and `4px`-increment spacing.
 - [ ] Correct component hierarchy (no eyebrow kickers, no side-tab `border-left` stripes, no emojis, no duplicate step numbering, one primary action per group).
-- [ ] Responsive behavior across desktop (`>= 1024px`), tablet (`< 1024px`), and mobile (`< 768px`).
-- [ ] Light mode default and complete Dark mode parity with WCAG 2.2 AA contrast.
-- [ ] Keyboard accessibility (`Tab`, `Enter`, `Space`, `Escape`), visible `:focus-visible` outlines, and `inert` on closed drawers/backdrops.
-- [ ] Clear interaction feedback (hover, focus, active, disabled, loading).
-- [ ] Proper dropdown, accordion, and disclosure behavior (supplementary descriptions collapsed by default, critical info always visible).
-- [ ] Loading, empty, success, and error states implemented cleanly.
-- [ ] No redundant information or repeated metrics.
-- [ ] No horizontal overflow at any supported viewport width.
-- [ ] No fabricated records, placeholder metrics, or fake statistics.
+- [ ] Navigation works smoothly at every breakpoint (persistent desktop sidebar, collapsible tablet, off-canvas mobile drawer).
+- [ ] Cards, grids, and dashboard previews (max 3 records) adapt appropriately across viewports.
+- [ ] Buttons and inputs are touch-friendly (`>= 44 × 44` CSS px on touch) and forms remain usable on mobile.
+- [ ] Tables have an appropriate small-screen presentation without shrinking font sizes to unreadable levels.
+- [ ] Dropdowns, accordions, and disclosures work cleanly (supplementary descriptions collapsed by default, critical info always visible, natural mobile wrapping).
+- [ ] Modals fit within the viewport with safe-area support, internal scrolling, and focus restoration.
+- [ ] Charts and analytics remain readable with accessible summaries or tabular alternatives.
+- [ ] Light mode default and complete Dark mode parity with WCAG 2.2 AA contrast across all viewports.
+- [ ] Keyboard navigation (`Tab`, `Enter`, `Space`, `Escape`), visible `:focus-visible` outlines, `inert` backdrops, and screen-reader labels verified.
+- [ ] Loading, empty, success, and error states are responsive and clear.
+- [ ] No redundant information, fabricated records, or lost functionality on smaller screens.
 - [ ] Correct role-based visibility backed by server-side authorization.
-- [ ] Consistent behavior and visual cohesion with the rest of the application.
 
 ---
 
-## 17. Final Design Standard
+## 17. Final Implementation Standard
 
-Every new feature and redesigned page must follow this guideline.
+Every new page, module, component, and redesigned feature must follow this guideline. Do not redesign the entire application unnecessarily when implementing an individual feature.
 
-Do not redesign the entire application unnecessarily when implementing an individual feature. Reuse existing design tokens, components, and layout patterns defined in this document and its YAML token header.
+**Development Workflow Requirements:**
+
+1. Inspect the existing page, stylesheets, and components before modifying them.
+2. Reuse the established design tokens (YAML frontmatter + CSS variables), components, and layout patterns.
+3. Implement mobile-first responsive layouts.
+4. Use CSS Grid, Flexbox, fluid sizing (`clamp()`), and appropriate media queries.
+5. Avoid hardcoded dimensions that prevent adaptation.
+6. Preserve existing business logic, server-side authorization, and data integrity.
+7. Test all relevant viewport sizes from the Responsive Testing Matrix.
+8. Verify accessibility (WCAG 2.2 AA, keyboard, 200% zoom) and both Light and Dark themes.
+9. Fix responsive and visual issues before marking the feature complete.
+10. **Do not claim responsive implementation is complete without actual testing evidence.**
 
 Prioritize usability, clarity, accessibility, maintainability, and consistency over decorative effects.
 
-**The goal is to make HRIS-SYSTEM feel like one cohesive, professionally designed enterprise application—not a collection of unrelated pages.**
+**Final Goal:** Deliver a cohesive, professionally designed enterprise HRIS application that feels natural and fully functional on desktop, tablet, and mobile devices — not a collection of unrelated pages or a desktop interface squeezed onto a smaller screen.
