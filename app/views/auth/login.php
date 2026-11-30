@@ -282,24 +282,6 @@ $emailPlaceholder = match ($activeVisualRole) {
                 </button>
             </div>
 
-            <!-- Hero Role Icon (Centered) -->
-            <div class="modal-hero-icon-row">
-                <div class="modal-role-icon-box" aria-hidden="true">
-                    <svg class="icon-role-admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-                        <path d="m9 12 2 2 4-4" />
-                    </svg>
-                    <svg class="icon-role-hr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                    </svg>
-                    <svg class="icon-role-employee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                    </svg>
-                </div>
-            </div>
-
             <!-- Alert Notices Inside Modal -->
             <?php if (!empty($error)): ?>
                 <div class="alert-banner alert-error" role="alert">
@@ -382,10 +364,6 @@ $emailPlaceholder = match ($activeVisualRole) {
             <div class="modal-help-strip">
                 Need login help?
                 <a href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
-                &middot;
-                <a href="<?= e(url('/auth/help/otp')) ?>">OTP Issues</a>
-                &middot;
-                <a href="<?= e(url('/auth/support/report')) ?>">Report Login Issue</a>
             </div>
 
             <!-- Modal Footer -->

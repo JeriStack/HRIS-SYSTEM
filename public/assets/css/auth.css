@@ -1053,7 +1053,7 @@ html[data-theme="dark"] .role-card-btn-employee:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.25rem;
+  margin-bottom: 1.25rem;
 }
 
 .modal-role-pill {
@@ -1113,54 +1113,6 @@ html[data-theme="dark"] .role-card-btn-employee:hover {
 .modal-close-btn svg {
   width: 1rem;
   height: 1rem;
-}
-
-/* Modal Hero Icon Row */
-.modal-hero-icon-row {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  margin: 1.25rem 0 1.5rem 0;
-}
-
-.modal-role-icon-box {
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 0.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background-color: var(--hr-accent-bg);
-  color: var(--hr-accent-text);
-  border: 1px solid var(--hr-accent-border);
-}
-
-.login-modal-dialog[data-active-role="admin"] .modal-role-icon-box {
-  background-color: var(--admin-accent-bg);
-  color: var(--admin-accent-text);
-  border-color: var(--admin-accent-border);
-}
-
-.login-modal-dialog[data-active-role="employee"] .modal-role-icon-box {
-  background-color: var(--emp-accent-bg);
-  color: var(--emp-accent-text);
-  border-color: var(--emp-accent-border);
-}
-
-.modal-role-icon-box svg {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-
-.login-modal-dialog[data-active-role="admin"] .icon-role-hr,
-.login-modal-dialog[data-active-role="admin"] .icon-role-employee,
-.login-modal-dialog[data-active-role="hr"] .icon-role-admin,
-.login-modal-dialog[data-active-role="hr"] .icon-role-employee,
-.login-modal-dialog[data-active-role="employee"] .icon-role-admin,
-.login-modal-dialog[data-active-role="employee"] .icon-role-hr {
-  display: none !important;
 }
 
 /* ==========================================================================
