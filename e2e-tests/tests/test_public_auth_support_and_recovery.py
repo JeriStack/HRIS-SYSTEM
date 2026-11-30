@@ -409,7 +409,7 @@ class TestPublicHelpNavigationAndResponsiveUi:
 
             login_page.ensure_modal_open("employee")
             assert driver.find_elements(By.CSS_SELECTOR, "#loginModalDialog a[href$='/forgot-password']")
-            assert driver.find_elements(By.CSS_SELECTOR, ".modal-help-strip a[href$='/auth/support/report']")
+            assert driver.find_elements(By.CSS_SELECTOR, ".modal-help-strip a[href$='/auth/help']")
 
             # Help Hub with all 4 core assistance options
             base.open("/auth/help")
