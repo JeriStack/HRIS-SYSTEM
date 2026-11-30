@@ -32,25 +32,26 @@ $emailPlaceholder = match ($activeVisualRole) {
     <meta name="color-scheme" content="light dark">
     <title><?= e($pageTitle ?? 'Sign In - NEXORA HR') ?></title>
     <link rel="icon" type="image/png" href="<?= asset('img/nexora-logo-icon.png') ?>">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <script>
         (function() {
+            var resolved = 'light';
             try {
-                var savedTheme = localStorage.getItem('nexora_theme');
-                var resolved = savedTheme === 'dark' ? 'dark' : 'light';
-                document.documentElement.setAttribute('data-theme', resolved);
-            } catch (err) {
-                document.documentElement.setAttribute('data-theme', 'light');
+                if (localStorage.getItem('nexora_theme') === 'dark') {
+                    resolved = 'dark';
+                }
+            } catch (err) {}
+            document.documentElement.setAttribute('data-theme', resolved);
+            var meta = document.querySelector('meta[name="color-scheme"]');
+            if (meta) {
+                meta.setAttribute('content', resolved);
             }
         })();
     </script>
     <?php
     $authCssFile = __DIR__ . '/../../../public/assets/css/auth.css';
-    $authCssVer = file_exists($authCssFile) ? (string)filemtime($authCssFile) : '2.1';
+    $authCssVer = file_exists($authCssFile) ? (string)filemtime($authCssFile) : '3.0';
     $authJsFile = __DIR__ . '/../../../public/assets/js/auth.js';
-    $authJsVer = file_exists($authJsFile) ? (string)filemtime($authJsFile) : '2.1';
+    $authJsVer = file_exists($authJsFile) ? (string)filemtime($authJsFile) : '3.0';
     ?>
     <link rel="stylesheet" href="<?= asset('css/auth.css') ?>?v=<?= e($authCssVer) ?>">
 </head>
@@ -65,6 +66,14 @@ $emailPlaceholder = match ($activeVisualRole) {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m15 18-6-6 6-6" />
                 </svg>
+            </a>
+
+            <a href="<?= url('/') ?>" class="auth-header-brand" aria-label="NEXORA HR Home">
+                <img src="<?= asset('img/nexora-logo-icon.png') ?>" alt="" width="30" height="30" decoding="async">
+                <span class="auth-brand-wordmark">
+                    <span class="auth-brand-nexora">NEXORA</span>
+                    <span class="auth-brand-hr">HR</span>
+                </span>
             </a>
 
             <div class="auth-header-right">
@@ -82,10 +91,10 @@ $emailPlaceholder = match ($activeVisualRole) {
     </header>
 
     <!-- Main Authentication Landing View -->
-    <main id="mainAuthContent" class="auth-main" role="main">
+    <main id="mainAuthContent" class="auth-main" tabindex="-1">
         <div class="login-brand">
             <h1>Welcome to NEXORA HR</h1>
-            <p class="login-brand-desc">Your centralized workspace for organized human resource management.</p>
+            <p class="login-brand-desc">Choose your workspace portal to sign in securely with role-based access control.</p>
             <div class="login-tagline-pill">
                 <span class="login-tagline-dot" aria-hidden="true"></span>
                 <span>People. Processes. Progress.</span>
@@ -117,12 +126,12 @@ $emailPlaceholder = match ($activeVisualRole) {
         <?php endif; ?>
 
         <!-- Role Selection Cards (Admin, HR & Employee) -->
-        <section class="role-selection-grid" aria-label="Select your application role">
+        <section class="role-selection-grid" aria-label="Workspace portals">
             <!-- CARD 0: ADMIN LOGIN -->
             <article class="role-card role-card-admin <?= $activeVisualRole === 'admin' ? 'is-selected' : '' ?>" data-role-card="admin">
                 <div class="role-card-top">
-                    <div class="role-card-header-row" style="display:flex; justify-content:center; width:100%;">
-                        <div class="role-card-icon" style="margin:0 auto;" aria-hidden="true">
+                    <div class="role-card-header-row">
+                        <div class="role-card-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
                                 <path d="m9 12 2 2 4-4" />
@@ -131,9 +140,15 @@ $emailPlaceholder = match ($activeVisualRole) {
                     </div>
 
                     <h2 class="role-card-title">Admin Portal</h2>
-                    <p class="role-card-desc">
-                        Full administrative oversight, account governance, role assignment, and audit inspection.
-                    </p>
+
+                    <details class="portal-desc-dropdown">
+                        <summary class="portal-desc-trigger">
+                            <span>Portal details</span>
+                        </summary>
+                        <p class="role-card-desc">
+                            Full administrative oversight, account governance, dynamic role assignment, system health monitoring, and audit trail inspection.
+                        </p>
+                    </details>
                 </div>
 
                 <button type="button" id="continueAsAdminBtn" class="role-card-btn role-card-btn-admin" data-open-role-modal="admin">
@@ -148,8 +163,8 @@ $emailPlaceholder = match ($activeVisualRole) {
             <!-- CARD 1: HR LOGIN -->
             <article class="role-card role-card-hr <?= $activeVisualRole === 'hr' ? 'is-selected' : '' ?>" data-role-card="hr">
                 <div class="role-card-top">
-                    <div class="role-card-header-row" style="display:flex; justify-content:center; width:100%;">
-                        <div class="role-card-icon" style="margin:0 auto;" aria-hidden="true">
+                    <div class="role-card-header-row">
+                        <div class="role-card-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
                                 <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
@@ -158,9 +173,15 @@ $emailPlaceholder = match ($activeVisualRole) {
                     </div>
 
                     <h2 class="role-card-title">HR Portal</h2>
-                    <p class="role-card-desc">
-                        Access employee management, leave administration, and authorized HR operations.
-                    </p>
+
+                    <details class="portal-desc-dropdown">
+                        <summary class="portal-desc-trigger">
+                            <span>Portal details</span>
+                        </summary>
+                        <p class="role-card-desc">
+                            Manage employee records, review FIFO leave queues, publish company announcements, triage support tickets, and run HR operational reports.
+                        </p>
+                    </details>
                 </div>
 
                 <button type="button" id="continueAsHrBtn" class="role-card-btn role-card-btn-hr" data-open-role-modal="hr">
@@ -175,8 +196,8 @@ $emailPlaceholder = match ($activeVisualRole) {
             <!-- CARD 2: EMPLOYEE LOGIN -->
             <article class="role-card role-card-employee <?= $activeVisualRole === 'employee' ? 'is-selected' : '' ?>" data-role-card="employee">
                 <div class="role-card-top">
-                    <div class="role-card-header-row" style="display:flex; justify-content:center; width:100%;">
-                        <div class="role-card-icon" style="margin:0 auto;" aria-hidden="true">
+                    <div class="role-card-header-row">
+                        <div class="role-card-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                                 <circle cx="9" cy="7" r="4" />
@@ -187,9 +208,15 @@ $emailPlaceholder = match ($activeVisualRole) {
                     </div>
 
                     <h2 class="role-card-title">Employee Portal</h2>
-                    <p class="role-card-desc">
-                        Access your employee information, submit leave requests, and review available leave information.
-                    </p>
+
+                    <details class="portal-desc-dropdown">
+                        <summary class="portal-desc-trigger">
+                            <span>Portal details</span>
+                        </summary>
+                        <p class="role-card-desc">
+                            Inspect your employment profile, check leave credit balances, submit time-off requests, read announcements, and contact HR support.
+                        </p>
+                    </details>
                 </div>
 
                 <button type="button" id="continueAsEmployeeBtn" class="role-card-btn role-card-btn-employee" data-open-role-modal="employee">
@@ -211,7 +238,7 @@ $emailPlaceholder = match ($activeVisualRole) {
                 </svg>
                 <span>Protected by Two-Factor Email OTP Verification &bull; Strict Role-Based Access</span>
             </div>
-            <nav class="auth-help-links" aria-label="Sign-In Help and Password Recovery">
+            <nav class="auth-help-links" aria-label="Sign-in help">
                 <a class="auth-help-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
                 <span class="auth-help-sep" aria-hidden="true">&bull;</span>
                 <a class="auth-help-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password</a>
@@ -227,7 +254,8 @@ $emailPlaceholder = match ($activeVisualRole) {
     <div id="loginModalBackdrop"
         class="login-modal-backdrop <?= $shouldOpenModal ? 'is-open' : '' ?>"
         data-initial-open="<?= $shouldOpenModal ? 'true' : 'false' ?>"
-        aria-hidden="<?= $shouldOpenModal ? 'false' : 'true' ?>">
+        aria-hidden="<?= $shouldOpenModal ? 'false' : 'true' ?>"
+        <?= $shouldOpenModal ? '' : 'inert' ?>>
         <div id="loginModalDialog"
             class="login-modal-dialog"
             role="dialog"
@@ -252,24 +280,6 @@ $emailPlaceholder = match ($activeVisualRole) {
                         <path d="m6 6 12 12" />
                     </svg>
                 </button>
-            </div>
-
-            <!-- Hero Role Icon (Centered) -->
-            <div class="modal-hero-icon-row">
-                <div class="modal-role-icon-box" aria-hidden="true">
-                    <svg class="icon-role-admin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-                        <path d="m9 12 2 2 4-4" />
-                    </svg>
-                    <svg class="icon-role-hr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                    </svg>
-                    <svg class="icon-role-employee" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                    </svg>
-                </div>
             </div>
 
             <!-- Alert Notices Inside Modal -->
@@ -302,7 +312,6 @@ $emailPlaceholder = match ($activeVisualRole) {
                             placeholder="<?= e($emailPlaceholder) ?>"
                             value="<?= e($oldEmail ?? '') ?>"
                             required
-                            autofocus
                             autocomplete="email">
                     </div>
                 </div>
@@ -355,10 +364,6 @@ $emailPlaceholder = match ($activeVisualRole) {
             <div class="modal-help-strip">
                 Need login help?
                 <a href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
-                &middot;
-                <a href="<?= e(url('/auth/help/otp')) ?>">OTP Issues</a>
-                &middot;
-                <a href="<?= e(url('/auth/support/report')) ?>">Report Login Issue</a>
             </div>
 
             <!-- Modal Footer -->

@@ -17,6 +17,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const passwordInput = document.getElementById("loginPassword");
   const togglePasswordBtn = document.getElementById("togglePasswordBtn");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  const reducedMotionQuery =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
 
   const roleCards = document.querySelectorAll("[data-role-card]");
   const roleTriggerBtns = document.querySelectorAll("[data-open-role-modal]");
@@ -60,28 +65,33 @@ document.addEventListener("DOMContentLoaded", () => {
   const updateThemeButton = (theme) => {
     const isDark = theme === "dark";
     const actionLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
+    if (colorSchemeMeta) {
+      colorSchemeMeta.setAttribute("content", isDark ? "dark" : "light");
+    }
     if (themeToggleBtn) {
       themeToggleBtn.setAttribute("aria-label", actionLabel);
       themeToggleBtn.setAttribute("title", actionLabel);
     }
   };
 
-  const applyTheme = (theme, animate = false) => {
+  const applyTheme = (theme, animate = false, persist = true) => {
     const resolved = theme === "dark" ? "dark" : "light";
-    if (animate) {
+    if (animate && !reducedMotionQuery?.matches) {
       document.documentElement.classList.add("theme-transitioning");
       if (themeTransitionTimer) {
         window.clearTimeout(themeTransitionTimer);
       }
       themeTransitionTimer = window.setTimeout(() => {
         document.documentElement.classList.remove("theme-transitioning");
-      }, 280);
+      }, 260);
     }
     document.documentElement.setAttribute("data-theme", resolved);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, resolved);
-    } catch {
-      // Ignore storage access errors in restricted modes
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      } catch {
+        // Ignore storage access errors in restricted modes
+      }
     }
     updateThemeButton(resolved);
   };
@@ -98,9 +108,14 @@ document.addEventListener("DOMContentLoaded", () => {
         document.documentElement.getAttribute("data-theme") === "dark"
           ? "dark"
           : "light";
-      applyTheme(current === "dark" ? "light" : "dark", true);
+      applyTheme(current === "dark" ? "light" : "dark", true, true);
     });
   }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key !== THEME_STORAGE_KEY) return;
+    applyTheme(event.newValue === "dark" ? "dark" : "light", false, false);
+  });
 
   /* --------------------------------------------------------------------------
      3. Dynamic Role Application inside Modal
@@ -148,6 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     modalBackdrop.classList.add("is-open");
     modalBackdrop.setAttribute("aria-hidden", "false");
+    modalBackdrop.inert = false;
     document.body.classList.add("modal-scroll-locked");
 
     window.requestAnimationFrame(() => {
@@ -164,6 +180,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     modalBackdrop.classList.remove("is-open");
     modalBackdrop.setAttribute("aria-hidden", "true");
+    modalBackdrop.inert = true;
     document.body.classList.remove("modal-scroll-locked");
 
     if (lastTriggerElement && typeof lastTriggerElement.focus === "function") {
@@ -307,7 +324,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (shouldOpenInitially) {
+    if (modalBackdrop) {
+      modalBackdrop.inert = false;
+    }
     document.body.classList.add("modal-scroll-locked");
+  } else if (modalBackdrop) {
+    modalBackdrop.inert = true;
   }
 });
 
