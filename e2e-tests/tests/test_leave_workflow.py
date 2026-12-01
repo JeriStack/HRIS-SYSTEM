@@ -31,7 +31,10 @@ class TestLeaveWorkflow:
     def test_hr_leave_review_queue(self, authenticated_hr):
         """Validates that HR leave review queue renders status tabs and requests table."""
         page = LeaveManagementPage(authenticated_hr).open_review_queue()
-        assert page.is_review_queue_loaded(), "HR leave review queue failed to render header"
+        assert page.is_review_queue_loaded(), (
+            f"HR leave review queue failed to render header at {authenticated_hr.current_url} "
+            f"(title='{authenticated_hr.title}'; check that HR role has 'leave.view' permission)"
+        )
         assert page.is_visible(page.STATUS_FILTER_ALL, timeout=5)
         assert page.is_visible(page.STATUS_FILTER_PENDING, timeout=5)
 
