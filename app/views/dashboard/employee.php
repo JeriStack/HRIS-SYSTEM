@@ -284,7 +284,7 @@ $todayImmutable = DateTimeImmutable::createFromFormat('Y-m-d', $todayDate) ?: ne
                         <div class="emp-category-header">
                             <span class="emp-category-name balance-title"><strong><?= e($leaveName) ?></strong></span>
                             <?php if ($remaining > 0) : ?>
-                                <a href="<?= url('/leaves/apply' . ($leaveTypeId > 0 ? '?type=' . $leaveTypeId : '')) ?>"
+                                <a href="<?= url('/leaves/apply' . ($leaveTypeId > 0 ? '?leave_type_id=' . $leaveTypeId : '')) ?>"
                                     class="emp-category-apply"
                                     aria-label="Apply for <?= e($leaveName) ?>">
                                     <span>Apply</span>

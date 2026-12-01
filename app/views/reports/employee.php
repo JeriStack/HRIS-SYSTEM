@@ -10,9 +10,15 @@
         <h1>Employee Workforce Report</h1>
         <p>Comprehensive headcount auditing, departmental staffing, and active employment lifecycle records.</p>
     </div>
-    <div class="page-actions">
+    <div class="page-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <?php if (can('reports.export')): ?>
+            <?php $empExportQuery = http_build_query(array_filter($filters ?? [], static fn($v): bool => $v !== null && $v !== '')); ?>
+            <a href="<?= url('/reports/employees/export' . ($empExportQuery !== '' ? '?' . $empExportQuery : '')) ?>" class="btn btn-primary btn-sm">
+                Export CSV
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-secondary btn-sm" onclick="window.print();">
-            <span>🖨️</span> Print Report
+            Print Report
         </button>
     </div>
 </div>
@@ -107,8 +113,6 @@
                 <option value="">All Statuses</option>
                 <option value="Active" <?= (($filters['status'] ?? '') === 'Active') ? 'selected' : '' ?>>Active</option>
                 <option value="Inactive" <?= (($filters['status'] ?? '') === 'Inactive') ? 'selected' : '' ?>>Inactive</option>
-                <option value="Probationary" <?= (($filters['status'] ?? '') === 'Probationary') ? 'selected' : '' ?>>Probationary</option>
-                <option value="On Leave" <?= (($filters['status'] ?? '') === 'On Leave') ? 'selected' : '' ?>>On Leave</option>
             </select>
         </div>
 

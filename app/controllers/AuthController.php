@@ -12,9 +12,11 @@ use Core\Controller;
 use Core\Session;
 use App\Models\User;
 use App\Models\EmailOtp;
+use App\Models\UserTotp;
 use App\Services\AuthRiskService;
 use App\Services\MailService;
 use App\Services\RealtimeTicketService;
+use App\Services\TotpService;
 use App\Services\TrustedDeviceService;
 
 class AuthController extends Controller
@@ -24,19 +26,25 @@ class AuthController extends Controller
     private MailService $mailService;
     private TrustedDeviceService $trustedDeviceService;
     private AuthRiskService $riskService;
+    private ?UserTotp $totpModel;
+    private ?TotpService $totpService;
 
     public function __construct(
         ?User $userModel = null,
         ?EmailOtp $otpModel = null,
         ?MailService $mailService = null,
         ?TrustedDeviceService $trustedDeviceService = null,
-        ?AuthRiskService $riskService = null
+        ?AuthRiskService $riskService = null,
+        ?UserTotp $totpModel = null,
+        ?TotpService $totpService = null
     ) {
         $this->userModel            = $userModel ?? new User();
         $this->otpModel             = $otpModel ?? new EmailOtp();
         $this->mailService          = $mailService ?? new MailService();
         $this->trustedDeviceService = $trustedDeviceService ?? new TrustedDeviceService();
         $this->riskService          = $riskService ?? new AuthRiskService();
+        $this->totpModel            = $totpModel;
+        $this->totpService          = $totpService;
     }
 
     /**
@@ -305,6 +313,44 @@ class AuthController extends Controller
 
             Session::flash('success', "Welcome back, {$displayName}! Signed in using your trusted browser.");
             $this->redirect('/dashboard');
+            return;
+        }
+
+        // 10a-ii. TOTP Authenticator App Challenge (when explicitly enrolled by this user)
+        if ($this->isTotpEnabledForUser((int)$user['id'])) {
+            $totpModel = $this->resolveTotpModel();
+            $totpLockout = $totpModel->checkLockout((int)$user['id']);
+            if ($totpLockout['locked']) {
+                $this->userModel->logActivity(
+                    (int)$user['id'],
+                    'AUTH_TOTP_LOCKED_OUT',
+                    "Login blocked: TOTP lockout active for user ID: {$user['id']}",
+                    'USER',
+                    (string)$user['id']
+                );
+                Session::flash('error', $this->lockoutMessage($totpLockout['retry_after']));
+                if ($portalRole !== '') {
+                    Session::flash('old_portal_role', $portalRole);
+                }
+                $this->redirect('/login');
+                return;
+            }
+
+            $fullName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+            $displayName = $fullName !== '' ? $fullName : ($user['username'] ?? $recipientEmail);
+
+            Session::regenerate(true);
+            $this->clearPendingOtpSession();
+            Session::set('pending_otp_user_id', (int)$user['id']);
+            Session::set('pending_otp_email', $recipientEmail);
+            Session::set('pending_otp_name', $displayName);
+            Session::set('pending_otp_time', time());
+            Session::set('pending_mfa_method', 'totp');
+            if (!empty($trustedResult['step_up_reason'])) {
+                Session::set('pending_otp_step_up_reason', (string)$trustedResult['step_up_reason']);
+            }
+
+            $this->redirect('/verify-totp');
             return;
         }
 
@@ -731,6 +777,282 @@ class AuthController extends Controller
     }
 
     /**
+     * Render the TOTP Authenticator verification view.
+     * Route: GET /verify-totp
+     */
+    public function showVerifyTotpForm(): void
+    {
+        if (isAuthenticated()) {
+            $this->redirect('/dashboard');
+            return;
+        }
+
+        $pendingUserId = (int)Session::get('pending_otp_user_id');
+        if (!$pendingUserId || Session::get('pending_mfa_method') !== 'totp') {
+            Session::flash('error', 'No pending authenticator challenge found. Please sign in again.');
+            $this->redirect('/login');
+            return;
+        }
+
+        if ($this->pendingSessionExpired()) {
+            $this->expirePendingSession($pendingUserId);
+            $this->redirect('/login');
+            return;
+        }
+
+        $pendingUser = $this->userModel->findById($pendingUserId);
+        $pendingRole = strtolower((string)($pendingUser['role'] ?? 'employee'));
+
+        $this->view('auth.verify_totp', [
+            'pageTitle'      => 'Two-Factor Authenticator - NEXORA HR',
+            'csrfToken'      => csrf_token(),
+            'error'          => Session::getFlash('error'),
+            'success'        => Session::getFlash('success'),
+            'trustDays'      => $this->trustedDeviceService->trustDaysForRole($pendingRole),
+            'maskedEmail'    => mask_email((string)Session::get('pending_otp_email', '')),
+        ], null);
+    }
+
+    /**
+     * Verify a 6-digit TOTP authenticator code or single-use recovery code.
+     * Route: POST /verify-totp
+     */
+    public function verifyTotp(): void
+    {
+        $pendingUserId = (int)Session::get('pending_otp_user_id');
+        if (!$pendingUserId || Session::get('pending_mfa_method') !== 'totp') {
+            Session::flash('error', 'Your verification session expired. Please sign in again.');
+            $this->redirect('/login');
+            return;
+        }
+
+        if ($this->pendingSessionExpired()) {
+            $this->expirePendingSession($pendingUserId);
+            $this->redirect('/login');
+            return;
+        }
+
+        $totpModel = $this->resolveTotpModel();
+        $totpService = $this->resolveTotpService();
+
+        $lockout = $totpModel->checkLockout($pendingUserId);
+        if ($lockout['locked']) {
+            $this->clearPendingOtpSession();
+            Session::flash('error', $this->lockoutMessage($lockout['retry_after']));
+            $this->redirect('/login');
+            return;
+        }
+
+        $code = trim((string)($_POST['code'] ?? ''));
+        $totpRow = $totpModel->findByUserId($pendingUserId);
+        $user = $this->userModel->findById($pendingUserId);
+
+        if (!$user || $user['status'] !== 'Active' || !$totpRow || (int)($totpRow['is_enabled'] ?? 0) !== 1) {
+            $this->clearPendingOtpSession();
+            Session::flash('error', 'Unable to verify authenticator challenge. Please sign in again.');
+            $this->redirect('/login');
+            return;
+        }
+
+        $role = strtolower((string)$user['role']);
+        if (!in_array($role, ['admin', 'hr', 'employee'], true)) {
+            $this->clearPendingOtpSession();
+            Session::flash('error', 'Your account role is not permitted to sign in.');
+            $this->redirect('/login');
+            return;
+        }
+
+        $verified = false;
+        $usedRecovery = false;
+
+        try {
+            $plainSecret = $totpService->decryptSecret((string)$totpRow['encrypted_secret']);
+            $lastTimestep = isset($totpRow['last_used_timestep']) && $totpRow['last_used_timestep'] !== null
+                ? (int)$totpRow['last_used_timestep']
+                : null;
+            $check = $totpService->verifyCode($plainSecret, $code, $lastTimestep);
+            if ($check['valid'] && $check['matched_timestep'] !== null) {
+                $totpModel->updateLastUsedTimestep($pendingUserId, $check['matched_timestep']);
+                $verified = true;
+            }
+        } catch (\Throwable $e) {
+            error_log('[AuthController::verifyTotp] Secret decrypt/verify error: ' . $e->getMessage());
+        }
+
+        if (!$verified && !empty($totpRow['recovery_codes'])) {
+            $hashes = json_decode((string)$totpRow['recovery_codes'], true);
+            if (is_array($hashes)) {
+                $recCheck = $totpService->verifyAndConsumeRecoveryCode($code, $hashes);
+                if ($recCheck['valid']) {
+                    $totpModel->updateRecoveryCodes($pendingUserId, $recCheck['remaining_hashes']);
+                    $verified = true;
+                    $usedRecovery = true;
+                }
+            }
+        }
+
+        if (!$verified) {
+            $attempts = $totpModel->recordFailedAttempt($pendingUserId);
+            $this->userModel->logActivity(
+                $pendingUserId,
+                'AUTH_TOTP_FAILED',
+                "Failed TOTP verification attempt ({$attempts}/" . UserTotp::MAX_FAILED_ATTEMPTS . ")",
+                'USER',
+                (string)$pendingUserId,
+                null,
+                null,
+                'FAILURE'
+            );
+
+            if ($attempts >= UserTotp::MAX_FAILED_ATTEMPTS) {
+                $this->clearPendingOtpSession();
+                Session::flash('error', $this->lockoutMessage(UserTotp::LOCKOUT_SECONDS));
+                $this->redirect('/login');
+                return;
+            }
+
+            $remaining = UserTotp::MAX_FAILED_ATTEMPTS - $attempts;
+            Session::flash('error', "Invalid authenticator or recovery code. {$remaining} attempt(s) remaining.");
+            $this->redirect('/verify-totp');
+            return;
+        }
+
+        $rememberDevice = in_array(
+            strtolower(trim((string)($_POST['remember_device'] ?? ''))),
+            ['1', 'on', 'true', 'yes'],
+            true
+        );
+
+        $this->riskService->clearStepUpAfterVerifiedOtp((int)$user['id']);
+
+        $registeredDevice = null;
+        if ($rememberDevice) {
+            $registeredDevice = $this->trustedDeviceService->registerBrowserAfterOtp(
+                $user,
+                $this->trustedDeviceService->readCookieFromRequest(),
+                $_SERVER['HTTP_USER_AGENT'] ?? null,
+                client_ip()
+            );
+        }
+
+        $displayName = $this->establishAuthenticatedSession(
+            $user,
+            $role,
+            $usedRecovery ? 'totp_recovery' : 'totp',
+            $registeredDevice['device_id'] ?? null,
+            time()
+        );
+
+        $this->userModel->logActivity(
+            (int)$user['id'],
+            'AUTH_LOGIN',
+            "User {$user['username']} completed " . ($usedRecovery ? 'TOTP recovery code' : 'TOTP authenticator') . " sign-in ({$role})",
+            'USER',
+            (string)$user['id']
+        );
+
+        Session::flash('success', $usedRecovery
+            ? "Welcome back, {$displayName}! Signed in using a single-use recovery code."
+            : "Welcome back, {$displayName}!");
+        $this->redirect('/dashboard');
+    }
+
+    /**
+     * Fallback from TOTP challenge to Email OTP for users without access to their authenticator app.
+     * Route: POST /verify-totp/email-fallback
+     */
+    public function totpEmailFallback(): void
+    {
+        $pendingUserId = (int)Session::get('pending_otp_user_id');
+        if (!$pendingUserId || Session::get('pending_mfa_method') !== 'totp') {
+            Session::flash('error', 'No pending authenticator challenge found.');
+            $this->redirect('/login');
+            return;
+        }
+
+        if ($this->pendingSessionExpired()) {
+            $this->expirePendingSession($pendingUserId);
+            $this->redirect('/login');
+            return;
+        }
+
+        $lockout = $this->otpModel->checkLockout($pendingUserId);
+        if ($lockout['locked']) {
+            $this->clearPendingOtpSession();
+            Session::flash('error', $this->lockoutMessage($lockout['retry_after']));
+            $this->redirect('/login');
+            return;
+        }
+
+        $issuance = $this->otpModel->checkIssuanceRateLimit($pendingUserId);
+        if (!$issuance['allowed']) {
+            $minutes = max(1, (int)ceil($issuance['retry_after'] / 60));
+            Session::flash('error', "Too many email codes requested. Please try again in about {$minutes} minute(s).");
+            $this->redirect('/verify-totp');
+            return;
+        }
+
+        $user = $this->userModel->findById($pendingUserId);
+        if (!$user || $user['status'] !== 'Active' || empty($user['email'])) {
+            $this->clearPendingOtpSession();
+            Session::flash('error', 'Unable to send email fallback code. Please sign in again.');
+            $this->redirect('/login');
+            return;
+        }
+
+        $fullName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
+        $displayName = $fullName !== '' ? $fullName : $user['username'];
+
+        $plainOtp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $this->otpModel->createChallenge($pendingUserId, $plainOtp);
+
+        $emailSent = $this->mailService->sendOtpEmail((string)$user['email'], $displayName, $plainOtp, EmailOtp::lifetimeMinutes());
+        if (!$emailSent) {
+            $this->otpModel->invalidateUserChallenges($pendingUserId);
+            Session::flash('error', 'Unable to send fallback email code right now. Please try your authenticator app or recovery code.');
+            $this->redirect('/verify-totp');
+            return;
+        }
+
+        Session::set('pending_mfa_method', 'email_otp');
+        $this->userModel->logActivity(
+            $pendingUserId,
+            'AUTH_TOTP_EMAIL_FALLBACK',
+            'User fell back from TOTP authenticator challenge to Email OTP',
+            'USER',
+            (string)$pendingUserId
+        );
+
+        Session::flash('success', 'A 6-digit verification code has been sent to your registered email.');
+        $this->redirect('/verify-otp');
+    }
+
+    private function resolveTotpModel(): UserTotp
+    {
+        if ($this->totpModel === null) {
+            $this->totpModel = new UserTotp();
+        }
+        return $this->totpModel;
+    }
+
+    private function resolveTotpService(): TotpService
+    {
+        if ($this->totpService === null) {
+            $this->totpService = new TotpService();
+        }
+        return $this->totpService;
+    }
+
+    private function isTotpEnabledForUser(int $userId): bool
+    {
+        try {
+            return $this->resolveTotpModel()->isTotpEnabled($userId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * Establish authenticated session cleanly after password + (trusted device OR OTP) succeed.
      */
     private function establishAuthenticatedSession(
@@ -778,6 +1100,7 @@ class AuthController extends Controller
     {
         Session::remove('pending_otp_user_id');
         Session::remove('pending_otp_email');
+        Session::remove('pending_mfa_method');
         Session::remove('pending_otp_name');
         Session::remove('pending_otp_time');
         Session::remove('pending_otp_step_up_reason');

@@ -155,6 +155,41 @@ class HrSupportNotificationService
     }
 
     /**
+     * Notify assigned/active Administrators when HR confirms resolution and closes a ticket.
+     *
+     * @param array<string, mixed> $ticket
+     */
+    public function notifyHrConfirmedClosed(array $ticket): void
+    {
+        $ticketId = (int)($ticket['id'] ?? 0);
+        $ticketRef = (string)($ticket['ticket_ref'] ?? '');
+        $submitterId = (int)($ticket['submitted_by_user_id'] ?? 0);
+
+        $recipients = $this->resolveAdminRecipients($ticket, $submitterId, false);
+        if ($recipients === []) {
+            return;
+        }
+
+        $title = "HR Confirmed Ticket Closed ({$ticketRef})";
+        $message = "HR confirmed resolution and closed support ticket {$ticketRef}.";
+
+        foreach ($recipients as $admin) {
+            $adminId = (int)($admin['user_id'] ?? 0);
+            if ($adminId <= 0) {
+                continue;
+            }
+            $this->safeCreateNotification(
+                $adminId,
+                $title,
+                $message,
+                'success',
+                EventAuthorizer::HR_SUPPORT_HR_REPLIED,
+                $ticketId
+            );
+        }
+    }
+
+    /**
      * Notify the submitting HR user when an Admin posts an HR-visible response or requests info.
      * Internal Admin notes NEVER invoke this method.
      *

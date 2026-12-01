@@ -108,7 +108,7 @@ class SupportTicketHandler extends Model
     {
         $conditions = [
             "u.status = 'Active'",
-            "u.role IN ('hr', 'admin')",
+            "u.role = 'hr'",
         ];
         $params = [];
 

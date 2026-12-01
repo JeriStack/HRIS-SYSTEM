@@ -250,4 +250,53 @@ class PositionController extends Controller
         Session::flash('success', "Position '{$name}' was updated successfully.");
         $this->redirect('/hr/positions');
     }
+
+    /**
+     * Delete an unused position (blocked if any employee is assigned to it).
+     * Route: POST /hr/positions/{id}/delete
+     */
+    public function destroy(int $id): void
+    {
+        $position = $this->positionModel->findById($id);
+
+        if (!$position) {
+            Session::flash('error', 'The requested position was not found.');
+            $this->redirect('/hr/positions');
+            return;
+        }
+
+        $dependentCount = $this->positionModel->getDependentEmployeeCount($id);
+        if ($dependentCount > 0) {
+            Session::flash(
+                'error',
+                sprintf(
+                    "Cannot delete position '%s' while %d employee(s) remain assigned to it.",
+                    (string)$position['position_name'],
+                    $dependentCount
+                )
+            );
+            $this->redirect('/hr/positions');
+            return;
+        }
+
+        $this->positionModel->delete($id);
+
+        $this->userModel->logActivity(
+            currentUserId(),
+            'POSITION_DELETED',
+            "Deleted position: {$position['position_name']} (ID: {$id})",
+            'POSITION',
+            (string)$id,
+            [
+                'position_name' => $position['position_name'] ?? null,
+                'department_id' => $position['department_id'] ?? null,
+                'description'   => $position['description'] ?? null,
+            ],
+            null,
+            'SUCCESS'
+        );
+
+        Session::flash('success', "Position '{$position['position_name']}' was deleted successfully.");
+        $this->redirect('/hr/positions');
+    }
 }

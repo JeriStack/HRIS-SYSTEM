@@ -108,7 +108,8 @@ class Leave
         ?int $limit = 100,
         ?string $startDate = null,
         ?string $endDate = null,
-        ?int $deptId = null
+        ?int $deptId = null,
+        string $order = 'DESC'
     ): array {
         $hasPhCols = $this->hasTableColumn('leave_types', 'leave_code');
         $extraCols = $hasPhCols
@@ -155,7 +156,8 @@ class Leave
             $params['dept_id'] = $deptId;
         }
 
-        $sql .= " ORDER BY lr.id DESC";
+        $safeOrder = strtoupper($order) === 'ASC' ? 'ASC' : 'DESC';
+        $sql .= " ORDER BY lr.id {$safeOrder}";
 
         if ($limit) {
             $sql .= " LIMIT " . (int)$limit;

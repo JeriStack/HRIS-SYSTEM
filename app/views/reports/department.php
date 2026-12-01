@@ -10,9 +10,14 @@
         <h1>Department Workforce & Staffing Report</h1>
         <p>Operational audit of departmental headcounts, active personnel distribution, staffing ratios, and leave utilization.</p>
     </div>
-    <div class="page-actions">
+    <div class="page-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <?php if (can('reports.export')): ?>
+            <a href="<?= url('/reports/departments/export') ?>" class="btn btn-primary btn-sm">
+                Export CSV
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-secondary btn-sm" onclick="window.print();">
-            <span>🖨️</span> Print Report
+            Print Report
         </button>
     </div>
 </div>

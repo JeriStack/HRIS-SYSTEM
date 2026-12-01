@@ -87,8 +87,9 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
 <!-- =========================================================================
      TOP BREADCRUMBS & PAGE HEADER
      ========================================================================= -->
+<?php $auditDashboardHref = strtolower((string)(currentUser()['role'] ?? '')) === 'hr' ? '/hr/dashboard' : '/admin/dashboard'; ?>
 <div class="breadcrumb" style="margin-bottom: var(--space-3); font-size: 0.8125rem; color: var(--color-text-muted);">
-    <a href="<?= url('/admin/dashboard') ?>" style="color: inherit; text-decoration: none;">Dashboard</a>
+    <a href="<?= url($auditDashboardHref) ?>" style="color: inherit; text-decoration: none;">Dashboard</a>
     <span style="margin: 0 0.5rem;">/</span>
     <span>Security &amp; Compliance</span>
     <span style="margin: 0 0.5rem;">/</span>
@@ -466,7 +467,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                                             "ip_address" => $log["ip_address"] ?? "127.0.0.1",
                                             "user_agent" => $log["user_agent"] ?? "CLI / Internal",
                                             "request_id" => $log["request_id"] ?? "req_standard"
-                                        ]) ?>)'
+                                        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                         aria-label="Inspect audit event #<?= (int)$log['id'] ?>">
                                     Inspect
                                 </button>
@@ -650,21 +651,25 @@ function openAuditDetailModal(data) {
             ...Object.keys(newVals || {})
         ]);
 
-        let html = '<table class="diff-table"><thead><tr><th style="width: 30%;">Field Attribute</th><th style="width: 35%;">Previous Value (Old)</th><th style="width: 35%;">New Value</th></tr></thead><tbody>';
+        let html = '<div class="table-responsive"><table class="diff-table"><thead><tr><th style="width: 30%;">Field Attribute</th><th style="width: 35%;">Previous Value (Old)</th><th style="width: 35%;">New Value</th></tr></thead><tbody>';
 
         allKeys.forEach(k => {
-            const vOld = oldVals && oldVals[k] !== undefined ? JSON.stringify(oldVals[k]) : '<em>(empty)</em>';
-            const vNew = newVals && newVals[k] !== undefined ? JSON.stringify(newVals[k]) : '<em>(empty)</em>';
-            const isChanged = vOld !== vNew;
+            const hasOld = oldVals && oldVals[k] !== undefined;
+            const hasNew = newVals && newVals[k] !== undefined;
+            const rawOld = hasOld ? JSON.stringify(oldVals[k]) : '';
+            const rawNew = hasNew ? JSON.stringify(newVals[k]) : '';
+            const vOldHtml = hasOld ? escapeHtml(rawOld) : '<em>(empty)</em>';
+            const vNewHtml = hasNew ? escapeHtml(rawNew) : '<em>(empty)</em>';
+            const isChanged = rawOld !== rawNew || hasOld !== hasNew;
 
             html += `<tr>
                 <td><strong>${escapeHtml(k)}</strong></td>
-                <td class="${isChanged ? 'diff-old' : ''}">${vOld}</td>
-                <td class="${isChanged ? 'diff-new' : ''}">${vNew}</td>
+                <td class="${isChanged ? 'diff-old' : ''}">${vOldHtml}</td>
+                <td class="${isChanged ? 'diff-new' : ''}">${vNewHtml}</td>
             </tr>`;
         });
 
-        html += '</tbody></table>';
+        html += '</tbody></table></div>';
         diffContainer.innerHTML = html;
     }
 

@@ -555,8 +555,12 @@ class SupportTicket extends Model
             ? !empty($viewerContext['has_standard_inbox'])
             : true;
 
-        if ($isAdmin && !$hasStandardInbox && !$canHandleConf) {
-            $conditions[] = "t.escalated_flag = 1";
+        if ($isAdmin && !$hasStandardInbox) {
+            if ($canHandleConf) {
+                $conditions[] = "(t.is_confidential = 1 AND t.escalated_flag = 1)";
+            } else {
+                $conditions[] = "t.escalated_flag = 1";
+            }
         } elseif (!$canHandleConf) {
             if ($isAdmin) {
                 $conditions[] = "(t.is_confidential = 0 OR t.escalated_flag = 1)";

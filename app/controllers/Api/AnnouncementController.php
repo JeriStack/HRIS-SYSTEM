@@ -122,10 +122,12 @@ class AnnouncementController extends ApiController
         $input = $this->getJsonInput();
 
         $publishMode = strtolower(trim((string)($input['publish_mode'] ?? $input['action'] ?? 'draft')));
-        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->hasPerm($user, 'announcements.publish')) {
+        $scheduledAtRaw = trim((string)($input['scheduled_at'] ?? ''));
+        $canManageAll = $this->hasPerm($user, 'announcements.manage_all');
+        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->hasPerm($user, 'announcements.publish') && !$canManageAll) {
             $this->error('Forbidden: You do not have permission to publish announcements.', 403);
         }
-        if ($publishMode === 'schedule' && !$this->hasPerm($user, 'announcements.schedule')) {
+        if (($publishMode === 'schedule' || ($scheduledAtRaw !== '' && $publishMode !== 'draft')) && !$this->hasPerm($user, 'announcements.schedule') && !$canManageAll) {
             $this->error('Forbidden: You do not have permission to schedule announcements.', 403);
         }
 
@@ -202,6 +204,14 @@ class AnnouncementController extends ApiController
         $aid = (int)$id;
         $input = $this->getJsonInput();
         $canManageAll = $this->hasPerm($user, 'announcements.manage_all');
+
+        $publishMode = strtolower(trim((string)($input['publish_mode'] ?? $input['action'] ?? 'save')));
+        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->hasPerm($user, 'announcements.publish') && !$canManageAll) {
+            $this->error('Forbidden: You do not have permission to publish announcements.', 403);
+        }
+        if ($publishMode === 'schedule' && !$this->hasPerm($user, 'announcements.schedule') && !$canManageAll) {
+            $this->error('Forbidden: You do not have permission to schedule announcements.', 403);
+        }
 
         $res = $this->adapter->update(
             announcementId: $aid,
@@ -283,6 +293,64 @@ class AnnouncementController extends ApiController
             canManageAll: $canManageAll
         );
 
+        if (!$res->success) {
+            $this->error($res->message, $res->statusCode);
+        }
+
+        $this->success($res->data, $res->message, 200);
+    }
+
+    #[OA\Post(
+        path: "/api/v1/announcements/{id}/cancel-schedule",
+        summary: "Cancel scheduled publication and return announcement to Draft",
+        tags: ["Announcements Management"],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Schedule cancelled"),
+            new OA\Response(response: 400, description: "Invalid transition"),
+            new OA\Response(response: 403, description: "Forbidden"),
+            new OA\Response(response: 404, description: "Not found")
+        ]
+    )]
+    public function cancelSchedule(int|string $id): void
+    {
+        $user = $this->requireStaffPermission('announcements.schedule');
+        $aid = (int)$id;
+        $canManageAll = $this->hasPerm($user, 'announcements.manage_all');
+
+        $res = $this->adapter->cancelSchedule($aid, (int)$user['id'], $canManageAll);
+        if (!$res->success) {
+            $this->error($res->message, $res->statusCode);
+        }
+
+        $this->success($res->data, $res->message, 200);
+    }
+
+    #[OA\Delete(
+        path: "/api/v1/announcements/{id}",
+        summary: "Delete an unpublished draft announcement",
+        tags: ["Announcements Management"],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
+        parameters: [
+            new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Draft announcement deleted"),
+            new OA\Response(response: 400, description: "Only Draft announcements can be deleted"),
+            new OA\Response(response: 403, description: "Forbidden"),
+            new OA\Response(response: 404, description: "Not found")
+        ]
+    )]
+    public function deleteDraft(int|string $id): void
+    {
+        $user = $this->requireStaffPermission('announcements.delete_draft');
+        $aid = (int)$id;
+        $canManageAll = $this->hasPerm($user, 'announcements.manage_all');
+
+        $res = $this->adapter->deleteDraft($aid, (int)$user['id'], $canManageAll);
         if (!$res->success) {
             $this->error($res->message, $res->statusCode);
         }

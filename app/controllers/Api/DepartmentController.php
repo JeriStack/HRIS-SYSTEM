@@ -111,10 +111,7 @@ class DepartmentController extends ApiController
         summary: "Create organizational department",
         description: "Creates a new department. Enforces unique department name validation. Restricted to HR accounts.",
         tags: ["Department Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Department data payload",
@@ -198,10 +195,7 @@ class DepartmentController extends ApiController
         summary: "Update organizational department",
         description: "Updates department name and description. Enforces unique name validation excluding self. Restricted to HR accounts.",
         tags: ["Department Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(
                 name: "id",

@@ -224,10 +224,11 @@ class LeaveControllerAdapter
         int $requestId,
         int $cancellerUserId,
         bool $isHr = false,
-        ?string $reason = null
+        ?string $reason = null,
+        ?int $actorUserId = null
     ): LeaveOperationResult {
         try {
-            $command = new CancelLeaveCommand($requestId, $cancellerUserId, $isHr, $reason);
+            $command = new CancelLeaveCommand($requestId, $cancellerUserId, $isHr, $reason, $actorUserId);
             $this->cancelUseCase->execute($command);
 
             return LeaveOperationResult::ok(

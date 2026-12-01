@@ -670,7 +670,7 @@ class LeaveController extends Controller
             'legal_reference'     => trim((string)($_POST['legal_reference'] ?? ($type['legal_reference'] ?? ''))),
             'default_days'        => $defaultDays,
             'default_unit'        => trim((string)($_POST['default_unit'] ?? ($type['default_unit'] ?? 'working_days'))),
-            'is_paid'             => $model === 'unpaid' ? 0 : (isset($_POST['is_paid']) ? 1 : (int)($type['is_paid'] ?? 1)),
+            'is_paid'             => $model === 'unpaid' ? 0 : (!empty($_POST['is_paid']) ? 1 : 0),
             'is_confidential'     => !empty($_POST['is_confidential']) ? 1 : 0,
             'statutory_protected' => !empty($_POST['statutory_protected']) ? 1 : 0,
             'status'              => $status,
@@ -696,16 +696,18 @@ class LeaveController extends Controller
             return;
         }
 
-        $activateNow = !empty($_POST['activate_immediately']);
+        $requestedApprovalStatus = trim((string)($_POST['approval_status'] ?? 'Draft'));
+        $activateNow = !empty($_POST['activate_immediately']) || $requestedApprovalStatus === 'Active';
         $policyId = $this->leaveModel->createPolicyVersion($id, [
             'effective_from'           => trim((string)($_POST['effective_from'] ?? date('Y-m-d'))),
             'effective_to'             => trim((string)($_POST['effective_to'] ?? '')),
-            'approval_status'          => trim((string)($_POST['approval_status'] ?? 'Draft')),
+            'approval_status'          => $activateNow ? 'Active' : $requestedApprovalStatus,
             'benefit_tier'             => trim((string)($_POST['benefit_tier'] ?? '')),
             'sector_scope'             => trim((string)($_POST['sector_scope'] ?? 'all')),
             'legal_reference'          => trim((string)($_POST['legal_reference'] ?? ($type['legal_reference'] ?? ''))),
             'entitlement_days'         => (float)($_POST['entitlement_days'] ?? $type['default_days']),
             'entitlement_unit'         => trim((string)($_POST['entitlement_unit'] ?? ($type['default_unit'] ?? 'working_days'))),
+            'is_paid'                  => (int)($type['is_paid'] ?? 1),
             'min_service_months'       => (int)($_POST['min_service_months'] ?? 0),
             'carry_over_allowed'       => !empty($_POST['carry_over_allowed']) ? 1 : 0,
             'max_carry_over_days'      => (float)($_POST['max_carry_over_days'] ?? 0),
@@ -946,6 +948,7 @@ class LeaveController extends Controller
 
         $requestId = (int)($result->data['id'] ?? 0);
 
+        $uploadWarning = false;
         if ($hasUpload && $requestId > 0) {
             $docCat = trim((string)($_POST['document_category'] ?? 'supporting_document'));
             $storeRes = $docService->storeForRequest(
@@ -958,6 +961,7 @@ class LeaveController extends Controller
                 $isConfidential
             );
             if (empty($storeRes['ok'])) {
+                $uploadWarning = true;
                 error_log('[LeaveController::store] Supporting document storage failed after request #' . $requestId . ': ' . ($storeRes['error'] ?? 'unknown'));
             }
         }
@@ -970,7 +974,11 @@ class LeaveController extends Controller
         );
         $this->activityLog->log($user['id'], 'LEAVE_REQUESTED', $activityDesc, 'LeaveRequest', (string)$requestId);
 
-        Session::flash('success', 'Leave request #LR-' . str_pad((string)$requestId, 3, '0', STR_PAD_LEFT) . ' submitted successfully. Status is Pending HR review.');
+        if ($uploadWarning) {
+            Session::flash('warning', 'Leave request #LR-' . str_pad((string)$requestId, 3, '0', STR_PAD_LEFT) . ' was submitted, but the supporting document could not be saved. Please re-upload it from the request details page.');
+        } else {
+            Session::flash('success', 'Leave request #LR-' . str_pad((string)$requestId, 3, '0', STR_PAD_LEFT) . ' submitted successfully. Status is Pending HR review.');
+        }
         redirect('/employee/leave-requests');
     }
 
@@ -1042,19 +1050,21 @@ class LeaveController extends Controller
         $res = $this->leaveModel->respondToInfoRequest($id, $myEmpId, $responseNote, (int)$user['id']);
         $isConf = ConfidentialLeaveService::isConfidentialRequest($req);
 
-        if ($hasUpload) {
-            $docService->storeForRequest(
-                $this->pdo,
-                $id,
-                $myEmpId,
-                $uploadedFile,
-                'clarification_attachment',
-                (int)$user['id'],
-                $isConf
-            );
-        }
-
         if ($res['ok']) {
+            if ($hasUpload) {
+                $storeRes = $docService->storeForRequest(
+                    $this->pdo,
+                    $id,
+                    $myEmpId,
+                    $uploadedFile,
+                    'clarification_attachment',
+                    (int)$user['id'],
+                    $isConf
+                );
+                if (empty($storeRes['ok'])) {
+                    error_log('[LeaveController::respondInfo] Clarification attachment storage failed for request #' . $id . ': ' . ($storeRes['error'] ?? 'unknown'));
+                }
+            }
             $hrMsg = $isConf
                 ? 'An employee uploaded a clarification response on confidential leave request #' . str_pad((string)$id, 3, '0', STR_PAD_LEFT) . '.'
                 : "Employee {$user['username']} responded to your clarification request on #LR-" . str_pad((string)$id, 3, '0', STR_PAD_LEFT) . ".";
@@ -1144,12 +1154,48 @@ class LeaveController extends Controller
             return;
         }
 
-        $result = $queueService->processNextApproval($queue, (int)$user['id']);
+        $nextRequest = $queue->dequeue();
+        $nextId = (int)($nextRequest['id'] ?? 0);
+        if ($nextId <= 0) {
+            Session::flash('error', 'FIFO Queue Processing Error: Dequeued item contains no valid request ID.');
+            redirect('/leaves?status=Pending');
+            return;
+        }
 
-        if ($result['success']) {
-            Session::flash('success', "FIFO Queue Success: {$result['message']}");
+        $result = $this->leaveAdapter->approve($nextId, (int)$user['id']);
+
+        if ($result->success) {
+            $req = $this->leaveModel->getRequestById($nextId);
+            $isConf = $req ? ConfidentialLeaveService::isConfidentialRequest($req) : false;
+            if ($req) {
+                $defaultNotif = "Your leave request #LR-" . str_pad((string)$nextId, 3, '0', STR_PAD_LEFT) . " ({$req['number_of_days']} days for {$req['leave_name']}) was approved by HR.";
+                $this->leaveNotifications->leaveDecided(
+                    $req,
+                    'Approved',
+                    ConfidentialLeaveService::safeNotificationMessage($isConf, $nextId, $defaultNotif),
+                    $isConf
+                );
+            }
+            $logDesc = ConfidentialLeaveService::safeActivityDescription(
+                $isConf,
+                $nextId,
+                'Approved',
+                "Approved leave request #{$nextId} via FIFO queue"
+            );
+            $this->activityLog->log(
+                $user['id'],
+                'LEAVE_APPROVED',
+                $logDesc,
+                'LeaveRequest',
+                (string)$nextId,
+                ['status' => 'Pending'],
+                ['status' => 'Approved'],
+                'SUCCESS',
+                \Core\AuditService::CATEGORY_LEAVE
+            );
+            Session::flash('success', "FIFO Queue Success: {$result->message}");
         } else {
-            Session::flash('error', "FIFO Queue Processing Error: {$result['message']}");
+            Session::flash('error', "FIFO Queue Processing Error: {$result->message}");
         }
 
         redirect('/leaves?status=Pending');
@@ -1224,7 +1270,7 @@ class LeaveController extends Controller
         $userRole = strtolower($user['role'] ?? 'employee');
         $myEmpId = (int)($user['employee_id'] ?? 0);
 
-        $isHr = ($userRole === 'hr') && can('leave.approve');
+        $isHr = ($userRole === 'hr') && can('leave.cancel');
 
         $req = $this->leaveModel->getRequestById($id);
         $wasApproved = $req && ($req['status'] ?? '') === 'Approved';
@@ -1232,7 +1278,7 @@ class LeaveController extends Controller
 
         $reason = $isHr ? trim((string)($_POST['cancellation_reason'] ?? '')) : null;
 
-        $result = $this->leaveAdapter->cancel($id, $myEmpId, $isHr, $reason);
+        $result = $this->leaveAdapter->cancel($id, $myEmpId, $isHr, $reason, (int)$user['id']);
 
         if ($result->success) {
             $logReason = ($reason !== null && $reason !== '') ? " Reason: {$reason}" : '';

@@ -158,4 +158,15 @@ class Department extends Model
             'employees' => $empCount,
         ];
     }
+
+    /**
+     * Delete a department record by ID.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public function delete(int $id): bool
+    {
+        return $this->execute("DELETE FROM departments WHERE id = :id", ['id' => $id]);
+    }
 }

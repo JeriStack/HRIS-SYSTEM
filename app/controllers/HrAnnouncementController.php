@@ -189,11 +189,13 @@ class HrAnnouncementController extends Controller
         }
 
         $publishMode = strtolower(trim((string)($_POST['publish_mode'] ?? $_POST['action'] ?? 'draft')));
-        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->userHasPermission($user, 'announcements.publish')) {
+        $scheduledAtRaw = trim((string)($_POST['scheduled_at'] ?? ''));
+        $canManageAll = $this->userHasPermission($user, 'announcements.manage_all');
+        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->userHasPermission($user, 'announcements.publish') && !$canManageAll) {
             $this->forbid('You do not have permission to publish announcements.');
             return;
         }
-        if ($publishMode === 'schedule' && !$this->userHasPermission($user, 'announcements.schedule')) {
+        if (($publishMode === 'schedule' || ($scheduledAtRaw !== '' && $publishMode !== 'draft')) && !$this->userHasPermission($user, 'announcements.schedule') && !$canManageAll) {
             $this->forbid('You do not have permission to schedule announcements.');
             return;
         }
@@ -362,6 +364,16 @@ class HrAnnouncementController extends Controller
 
         $aid = (int)$id;
         $canManageAll = $this->userHasPermission($user, 'announcements.manage_all');
+
+        $publishMode = strtolower(trim((string)($_POST['publish_mode'] ?? $_POST['action'] ?? 'save')));
+        if (($publishMode === 'publish' || $publishMode === 'publish_now') && !$this->userHasPermission($user, 'announcements.publish') && !$canManageAll) {
+            $this->forbid('You do not have permission to publish announcements.');
+            return;
+        }
+        if ($publishMode === 'schedule' && !$this->userHasPermission($user, 'announcements.schedule') && !$canManageAll) {
+            $this->forbid('You do not have permission to schedule announcements.');
+            return;
+        }
 
         $res = $this->adapter->update(
             announcementId: $aid,

@@ -11,14 +11,18 @@ $selectedDept = $selectedDept ?? null;
         <p>Inspect employee annual entitlements, adjust quotas with audit rationale, and record SIL cash-conversion memos.</p>
     </div>
     <div class="page-actions">
-        <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
-            <?= icon('check-circle', 15) ?>
-            <span>Leave Qualifications (SPIC / Marriage)</span>
-        </a>
-        <a href="<?= url('/hr/leave-types') ?>" class="btn btn-secondary btn-sm">
-            <?= icon('layers', 15) ?>
-            <span>Leave Policies</span>
-        </a>
+        <?php if (can('leave_qualifications.verify')): ?>
+            <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
+                <?= icon('check-circle', 15) ?>
+                <span>Leave Qualifications (SPIC / Marriage)</span>
+            </a>
+        <?php endif; ?>
+        <?php if (can('leave_types.manage')): ?>
+            <a href="<?= url('/hr/leave-types') ?>" class="btn btn-secondary btn-sm">
+                <?= icon('layers', 15) ?>
+                <span>Leave Policies</span>
+            </a>
+        <?php endif; ?>
     </div>
 </div>
 

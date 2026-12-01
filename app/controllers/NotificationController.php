@@ -15,6 +15,8 @@ class NotificationController extends Controller
     private const ALLOWED_REDIRECTS = [
         '/notifications',
         '/employee/dashboard',
+        '/hr/dashboard',
+        '/admin/dashboard',
     ];
 
     private Notification $notificationModel;
@@ -51,7 +53,8 @@ class NotificationController extends Controller
             $notification['link'] = \App\Realtime\NotificationPayload::linkFor(
                 $notification['event_type'] ?? null,
                 (int)($notification['entity_id'] ?? 0),
-                $role
+                $role,
+                !empty($notification['hr_support_ref']) ? (string)$notification['hr_support_ref'] : null
             );
         }
         unset($notification);

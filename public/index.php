@@ -56,6 +56,9 @@ try {
     $router->post('/verify-otp', [AuthController::class, 'verifyOtp'], [CsrfMiddleware::class]);
     $router->post('/verify-otp/resend', [AuthController::class, 'resendOtp'], [CsrfMiddleware::class]);
     $router->post('/verify-otp/cancel', [AuthController::class, 'cancelOtp'], [CsrfMiddleware::class]);
+    $router->get('/verify-totp', [AuthController::class, 'showVerifyTotpForm']);
+    $router->post('/verify-totp', [AuthController::class, 'verifyTotp'], [CsrfMiddleware::class]);
+    $router->post('/verify-totp/email-fallback', [AuthController::class, 'totpEmailFallback'], [CsrfMiddleware::class]);
     // Logout is state-changing: POST + CSRF only. GET /logout is intentionally not routed (405).
     $router->post('/logout', [AuthController::class, 'logout'], [AuthMiddleware::class, CsrfMiddleware::class]);
 
@@ -167,13 +170,15 @@ try {
     $router->post('/hr/departments', [DepartmentController::class, 'store'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('departments.manage')]);
     $router->get('/hr/departments/{id}/edit', [DepartmentController::class, 'edit'], [AuthMiddleware::class, $hrOnly, new \Core\PermissionMiddleware('departments.manage')]);
     $router->post('/hr/departments/{id}/edit', [DepartmentController::class, 'update'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('departments.manage')]);
+    $router->post('/hr/departments/{id}/delete', [DepartmentController::class, 'destroy'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('departments.manage')]);
 
     // Phase 7: Position Management Routes (Read Oversight: Admin & HR; Mutations: HR Only)
     $router->get('/hr/positions', [PositionController::class, 'index'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('positions.view')]);
-    $router->get('/hr/positions/create', [PositionController::class, $hrOnly, new \Core\PermissionMiddleware('positions.manage')]);
+    $router->get('/hr/positions/create', [PositionController::class, 'create'], [AuthMiddleware::class, $hrOnly, new \Core\PermissionMiddleware('positions.manage')]);
     $router->post('/hr/positions', [PositionController::class, 'store'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('positions.manage')]);
     $router->get('/hr/positions/{id}/edit', [PositionController::class, 'edit'], [AuthMiddleware::class, $hrOnly, new \Core\PermissionMiddleware('positions.manage')]);
     $router->post('/hr/positions/{id}/edit', [PositionController::class, 'update'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('positions.manage')]);
+    $router->post('/hr/positions/{id}/delete', [PositionController::class, 'destroy'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('positions.manage')]);
     $router->get('/hr/api/positions-by-department/{id}', [PositionController::class, 'getByDepartment'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('positions.view')]);
 
     // Leave Management Routes (Restricted Read Oversight: Admin & HR; Leave Adjudication/Config Mutations: HR Only)
@@ -202,27 +207,30 @@ try {
     $router->post('/leaves/queue/next', [LeaveController::class, 'processNextQueue'], [AuthMiddleware::class, $hrOnly, CsrfMiddleware::class, new \Core\PermissionMiddleware('leave.approve')]);
 
     // Leave Application, Protected Documents, Clarification & Self-Service (Authenticated)
-    $router->get('/leaves/apply', [LeaveController::class, 'apply'], [AuthMiddleware::class]);
-    $router->post('/leaves/apply', [LeaveController::class, 'store'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->get('/leaves/apply', [LeaveController::class, 'apply'], [AuthMiddleware::class, new \Core\PermissionMiddleware(['leave.file_own', 'leave.create'])]);
+    $router->post('/leaves/apply', [LeaveController::class, 'store'], [AuthMiddleware::class, CsrfMiddleware::class, new \Core\PermissionMiddleware(['leave.file_own', 'leave.create'])]);
     $router->get('/leaves/documents/{id}', [LeaveController::class, 'downloadDocument'], [AuthMiddleware::class]);
     $router->post('/leaves/{id}/respond-info', [LeaveController::class, 'respondInfo'], [AuthMiddleware::class, CsrfMiddleware::class]);
     $router->get('/leaves/{id}', [LeaveController::class, 'show'], [AuthMiddleware::class]);
-    $router->post('/leaves/{id}/cancel', [LeaveController::class, 'cancel'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->post('/leaves/{id}/cancel', [LeaveController::class, 'cancel'], [AuthMiddleware::class, CsrfMiddleware::class, new \Core\PermissionMiddleware(['leave.cancel', 'leave.cancel_own'])]);
 
     // Operational Reports & Analytics (Administrator & HR Access)
-    $router->get('/reports', [ReportController::class, 'index'], [AuthMiddleware::class, $workforceRoles]);
-    $router->get('/reports/employees', [ReportController::class, 'employees'], [AuthMiddleware::class, $workforceRoles]);
-    $router->get('/reports/leaves', [ReportController::class, 'leaves'], [AuthMiddleware::class, $workforceRoles]);
-    $router->get('/reports/departments', [ReportController::class, 'departments'], [AuthMiddleware::class, $workforceRoles]);
+    $router->get('/reports', [ReportController::class, 'index'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.view')]);
+    $router->get('/reports/employees', [ReportController::class, 'employees'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.view')]);
+    $router->get('/reports/employees/export', [ReportController::class, 'exportEmployees'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.export')]);
+    $router->get('/reports/leaves', [ReportController::class, 'leaves'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.view')]);
+    $router->get('/reports/leaves/export', [ReportController::class, 'exportLeaves'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.export')]);
+    $router->get('/reports/departments', [ReportController::class, 'departments'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.view')]);
+    $router->get('/reports/departments/export', [ReportController::class, 'exportDepartments'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('reports.export')]);
 
     // System Security Audit Activity Trail (Administrator & HR Access)
-    $router->get('/activity-logs', [ActivityLogController::class, 'index'], [AuthMiddleware::class, $workforceRoles]);
-    $router->get('/activity-logs/export', [ActivityLogController::class, 'export'], [AuthMiddleware::class, $workforceRoles]);
+    $router->get('/activity-logs', [ActivityLogController::class, 'index'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('audit_logs.view')]);
+    $router->get('/activity-logs/export', [ActivityLogController::class, 'export'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('audit_logs.view')]);
 
     // Data Structures & Algorithms Laboratory (Administrator & HR Access)
-    $router->get('/dsa', [DsaController::class, 'playground'], [AuthMiddleware::class, $workforceRoles]);
-    $router->get('/dsa/visualizer', [DsaController::class, 'visualizer'], [AuthMiddleware::class, $workforceRoles]);
-    $router->post('/dsa/execute', [DsaController::class, 'execute'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class]);
+    $router->get('/dsa', [DsaController::class, 'playground'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('dsa_laboratory')]);
+    $router->get('/dsa/visualizer', [DsaController::class, 'visualizer'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('dsa_laboratory')]);
+    $router->post('/dsa/execute', [DsaController::class, 'execute'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('dsa_laboratory')]);
 
     // In-System Notifications & Alerts (Authenticated - All Roles)
     $router->get('/notifications', [NotificationController::class, 'index'], [AuthMiddleware::class]);
@@ -235,6 +243,9 @@ try {
     $router->post('/account/security/devices/{id}/revoke', [AccountSecurityController::class, 'revokeDevice'], [AuthMiddleware::class, CsrfMiddleware::class]);
     $router->post('/account/security/devices/revoke-all', [AccountSecurityController::class, 'revokeAllDevices'], [AuthMiddleware::class, CsrfMiddleware::class]);
     $router->post('/account/security/recover', [AccountSecurityController::class, 'recoverLostDevices'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->post('/account/security/totp/setup', [AccountSecurityController::class, 'setupTotp'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->post('/account/security/totp/enable', [AccountSecurityController::class, 'enableTotp'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->post('/account/security/totp/disable', [AccountSecurityController::class, 'disableTotp'], [AuthMiddleware::class, CsrfMiddleware::class]);
 
     // Real-time WebSocket connection ticket (fully authenticated sessions only)
     $router->post('/realtime/ticket', [RealtimeController::class, 'ticket'], [AuthMiddleware::class, CsrfMiddleware::class]);
@@ -285,6 +296,7 @@ try {
     $router->get('/api/v1/profile', [ApiProfileController::class, 'profile'], [AuthMiddleware::class]);
     $router->get('/api/v1/notifications', [ApiProfileController::class, 'notifications'], [AuthMiddleware::class]);
     $router->post('/api/v1/notifications/{id}/read', [ApiProfileController::class, 'markRead'], [AuthMiddleware::class, CsrfMiddleware::class]);
+    $router->delete('/api/v1/notifications/{id}', [ApiProfileController::class, 'deleteNotification'], [AuthMiddleware::class, CsrfMiddleware::class]);
     $router->post('/api/v1/notifications/mark-all-read', [ApiProfileController::class, 'markAllRead'], [AuthMiddleware::class, CsrfMiddleware::class]);
 
     // Group: Employee Management (Restricted Oversight Read: Admin & HR; Mutations: HR Only)
@@ -376,13 +388,13 @@ try {
     $router->get('/hr/announcements/create', [\App\Controllers\HrAnnouncementController::class, 'create'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.create')]);
     $router->post('/hr/announcements', [\App\Controllers\HrAnnouncementController::class, 'store'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.create')]);
     $router->get('/hr/announcements/{id}', [\App\Controllers\HrAnnouncementController::class, 'show'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.view')]);
-    $router->get('/hr/announcements/{id}/edit', [\App\Controllers\HrAnnouncementController::class, 'edit'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.edit_own')]);
-    $router->post('/hr/announcements/{id}/edit', [\App\Controllers\HrAnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.edit_own')]);
-    $router->post('/hr/announcements/{id}/publish', [\App\Controllers\HrAnnouncementController::class, 'publish'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.publish')]);
-    $router->post('/hr/announcements/{id}/schedule', [\App\Controllers\HrAnnouncementController::class, 'schedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.schedule')]);
-    $router->post('/hr/announcements/{id}/cancel-schedule', [\App\Controllers\HrAnnouncementController::class, 'cancelSchedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.schedule')]);
-    $router->post('/hr/announcements/{id}/archive', [\App\Controllers\HrAnnouncementController::class, 'archive'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.archive')]);
-    $router->post('/hr/announcements/{id}/delete', [\App\Controllers\HrAnnouncementController::class, 'deleteDraft'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.delete_draft')]);
+    $router->get('/hr/announcements/{id}/edit', [\App\Controllers\HrAnnouncementController::class, 'edit'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware(['announcements.edit_own', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/edit', [\App\Controllers\HrAnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.edit_own', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/publish', [\App\Controllers\HrAnnouncementController::class, 'publish'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.publish', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/schedule', [\App\Controllers\HrAnnouncementController::class, 'schedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.schedule', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/cancel-schedule', [\App\Controllers\HrAnnouncementController::class, 'cancelSchedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.schedule', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/archive', [\App\Controllers\HrAnnouncementController::class, 'archive'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.archive', 'announcements.manage_all'])]);
+    $router->post('/hr/announcements/{id}/delete', [\App\Controllers\HrAnnouncementController::class, 'deleteDraft'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.delete_draft', 'announcements.manage_all'])]);
     $router->get('/hr/announcements/{id}/attachments/{attachmentId}', [\App\Controllers\HrAnnouncementController::class, 'downloadAttachment'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.view')]);
 
     // Group: Employee Announcements Feed & Read Tracking (Strictly Employee Audience-Scoped)
@@ -395,13 +407,15 @@ try {
     $router->get('/api/v1/announcements', [\App\Controllers\Api\AnnouncementController::class, 'index'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.view')]);
     $router->post('/api/v1/announcements', [\App\Controllers\Api\AnnouncementController::class, 'store'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.create')]);
     $router->get('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'show'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.view')]);
-    $router->put('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.edit_own')]);
-    $router->post('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.edit_own')]);
-    $router->post('/api/v1/announcements/{id}/publish', [\App\Controllers\Api\AnnouncementController::class, 'publish'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.publish')]);
-    $router->post('/api/v1/announcements/{id}/schedule', [\App\Controllers\Api\AnnouncementController::class, 'schedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.schedule')]);
-    $router->post('/api/v1/announcements/{id}/archive', [\App\Controllers\Api\AnnouncementController::class, 'archive'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware('announcements.archive')]);
-    $router->get('/api/v1/announcements/{id}/statistics', [\App\Controllers\Api\AnnouncementController::class, 'statistics'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.stats_own')]);
-    $router->get('/api/v1/announcements/{id}/reads', [\App\Controllers\Api\AnnouncementController::class, 'reads'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware('announcements.stats_own')]);
+    $router->put('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.edit_own', 'announcements.manage_all'])]);
+    $router->post('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'update'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.edit_own', 'announcements.manage_all'])]);
+    $router->delete('/api/v1/announcements/{id}', [\App\Controllers\Api\AnnouncementController::class, 'deleteDraft'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.delete_draft', 'announcements.manage_all'])]);
+    $router->post('/api/v1/announcements/{id}/publish', [\App\Controllers\Api\AnnouncementController::class, 'publish'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.publish', 'announcements.manage_all'])]);
+    $router->post('/api/v1/announcements/{id}/schedule', [\App\Controllers\Api\AnnouncementController::class, 'schedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.schedule', 'announcements.manage_all'])]);
+    $router->post('/api/v1/announcements/{id}/cancel-schedule', [\App\Controllers\Api\AnnouncementController::class, 'cancelSchedule'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.schedule', 'announcements.manage_all'])]);
+    $router->post('/api/v1/announcements/{id}/archive', [\App\Controllers\Api\AnnouncementController::class, 'archive'], [AuthMiddleware::class, $workforceRoles, CsrfMiddleware::class, new \Core\PermissionMiddleware(['announcements.archive', 'announcements.manage_all'])]);
+    $router->get('/api/v1/announcements/{id}/statistics', [\App\Controllers\Api\AnnouncementController::class, 'statistics'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware(['announcements.stats_own', 'announcements.stats_all', 'announcements.manage_all'])]);
+    $router->get('/api/v1/announcements/{id}/reads', [\App\Controllers\Api\AnnouncementController::class, 'reads'], [AuthMiddleware::class, $workforceRoles, new \Core\PermissionMiddleware(['announcements.stats_own', 'announcements.stats_all', 'announcements.manage_all'])]);
 
     $router->get('/api/v1/employee/announcements', [\App\Controllers\Api\EmployeeAnnouncementController::class, 'index'], [AuthMiddleware::class, $employeeOnly, new \Core\PermissionMiddleware('announcements.feed')]);
     $router->get('/api/v1/employee/announcements/unread-count', [\App\Controllers\Api\EmployeeAnnouncementController::class, 'unreadCount'], [AuthMiddleware::class, $employeeOnly, new \Core\PermissionMiddleware('announcements.feed')]);

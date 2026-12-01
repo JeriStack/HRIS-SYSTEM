@@ -195,4 +195,15 @@ class Position extends Model
         $sql = "SELECT COUNT(*) FROM employees WHERE position_id = :id";
         return (int)$this->query($sql, ['id' => $id])->fetchColumn();
     }
+
+    /**
+     * Delete a position record by ID.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public function delete(int $id): bool
+    {
+        return $this->execute("DELETE FROM positions WHERE id = :id", ['id' => $id]);
+    }
 }

@@ -85,9 +85,10 @@
                         </td>
                     </tr>
                 <?php else: ?>
+                    <?php $workforceDenominator = max(0, (int)($totalAllEmployees ?? $totalEmployees)); ?>
                     <?php foreach ($deptDistribution as $dept): 
                         $total = (int)$dept['employee_count'];
-                        $share = $totalEmployees > 0 ? round(($total / $totalEmployees) * 100, 1) : 0;
+                        $share = $workforceDenominator > 0 ? round(($total / $workforceDenominator) * 100, 1) : 0;
                     ?>
                         <tr>
                             <td>

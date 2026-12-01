@@ -128,7 +128,7 @@ dialog.ann-native-dialog::backdrop {
                 <span>Edit</span>
             </a>
         <?php endif; ?>
-        <?php if ($canPublish && in_array($statusStr, ['Draft', 'Scheduled', 'Expired'], true)): ?>
+        <?php if ($canPublish && in_array($statusStr, ['Draft', 'Scheduled'], true)): ?>
             <button type="button"
                 class="btn btn-primary btn-sm js-ann-show-confirm"
                 data-action-url="<?= e(url('/hr/announcements/' . $aid . '/publish')) ?>"
@@ -292,6 +292,30 @@ dialog.ann-native-dialog::backdrop {
                                 </tbody>
                             </table>
                         </div>
+                        <?php
+                        $receiptPageNum = max(1, (int)($readReceipts['page'] ?? 1));
+                        $receiptTotalPages = max(1, (int)($readReceipts['total_pages'] ?? 1));
+                        $receiptTotalCount = (int)($readReceipts['total'] ?? count($readReceipts['items']));
+                        ?>
+                        <?php if ($receiptTotalPages > 1): ?>
+                            <nav aria-label="Read receipts pagination" style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--color-border);">
+                                <span style="font-size: 0.8125rem; color: var(--color-text-muted);">
+                                    Page <?= $receiptPageNum ?> of <?= $receiptTotalPages ?> (<?= $receiptTotalCount ?> records)
+                                </span>
+                                <div style="display: flex; gap: 0.4rem;">
+                                    <?php if ($receiptPageNum > 1): ?>
+                                        <a href="<?= url('/hr/announcements/' . $aid . '?' . http_build_query(['read_filter' => $receiptFilter, 'read_page' => $receiptPageNum - 1])) ?>" class="btn btn-secondary btn-sm">Previous</a>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-secondary btn-sm" disabled>Previous</button>
+                                    <?php endif; ?>
+                                    <?php if ($receiptPageNum < $receiptTotalPages): ?>
+                                        <a href="<?= url('/hr/announcements/' . $aid . '?' . http_build_query(['read_filter' => $receiptFilter, 'read_page' => $receiptPageNum + 1])) ?>" class="btn btn-secondary btn-sm">Next</a>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-secondary btn-sm" disabled>Next</button>
+                                    <?php endif; ?>
+                                </div>
+                            </nav>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </section>

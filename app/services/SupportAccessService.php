@@ -320,7 +320,7 @@ final class SupportAccessService
         }
 
         if (!$this->isConfidentialTicket($ticket)) {
-            return true;
+            return $role === 'hr';
         }
 
         $candidateId = (int)($candidateUser['id'] ?? 0);

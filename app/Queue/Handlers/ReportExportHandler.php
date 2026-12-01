@@ -13,6 +13,7 @@ namespace App\Queue\Handlers;
 
 use App\Models\Notification;
 use App\Queue\JobInterface;
+use App\Services\ConfidentialLeaveService;
 use Core\AuditService;
 use Core\Database;
 use InvalidArgumentException;
@@ -49,11 +50,22 @@ class ReportExportHandler implements JobInterface
         }
 
         if ($reportType === 'leave_summary') {
+            $canViewConfidential = false;
+            if ($requestedBy > 0) {
+                $uStmt = $this->db->prepare("SELECT id, role, status, employee_id FROM users WHERE id = :id LIMIT 1");
+                $uStmt->execute(['id' => $requestedBy]);
+                $requester = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if ($requester) {
+                    $canViewConfidential = ConfidentialLeaveService::userHasConfidentialPermission($requester, $this->db);
+                }
+            }
+
             fputcsv($fp, ['Request ID', 'Employee No', 'Employee Name', 'Department', 'Leave Type', 'Start Date', 'End Date', 'Days', 'Status']);
 
             $stmt = $this->db->query("
-                SELECT lr.id, e.employee_no, CONCAT(e.first_name, ' ', e.last_name) AS full_name,
-                       d.department_name, lt.leave_name, lr.start_date, lr.end_date, lr.number_of_days, lr.status
+                SELECT lr.id, lr.is_confidential, e.employee_no, CONCAT(e.first_name, ' ', e.last_name) AS full_name,
+                       d.department_name, lt.leave_name, lt.leave_code, lt.is_confidential AS type_confidential,
+                       lr.start_date, lr.end_date, lr.number_of_days, lr.status
                 FROM leave_requests lr
                 JOIN employees e ON e.id = lr.employee_id
                 LEFT JOIN departments d ON d.id = e.department_id
@@ -62,12 +74,16 @@ class ReportExportHandler implements JobInterface
             ");
 
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $isConf = !empty($row['is_confidential']) || !empty($row['type_confidential']) || ConfidentialLeaveService::isConfidentialType($row);
+                $leaveName = ($isConf && !$canViewConfidential)
+                    ? 'Confidential Statutory Leave'
+                    : (string)$row['leave_name'];
                 fputcsv($fp, array_map([AuditService::class, 'sanitizeCsvField'], [
                     (string)$row['id'],
                     (string)$row['employee_no'],
                     (string)$row['full_name'],
                     (string)($row['department_name'] ?? 'N/A'),
-                    (string)$row['leave_name'],
+                    $leaveName,
                     (string)$row['start_date'],
                     (string)$row['end_date'],
                     (string)$row['number_of_days'],

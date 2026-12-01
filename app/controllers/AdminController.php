@@ -332,10 +332,15 @@ class AdminController extends Controller
             LIMIT 10
         ")->fetchAll(PDO::FETCH_ASSOC);
 
+        $activeAdminCount = count(array_filter(
+            $activeAdmins,
+            static fn(array $a): bool => strcasecmp((string)($a['status'] ?? ''), 'Active') === 0
+        ));
+
         $this->view('admin.provisioning', [
             'pageTitle'       => 'Admin Provisioning',
             'activeAdmins'    => $activeAdmins,
-            'adminCount'      => count($activeAdmins),
+            'adminCount'      => $activeAdminCount,
             'adminAuditLogs'  => $adminAuditLogs,
         ], 'hr');
     }
@@ -351,18 +356,25 @@ class AdminController extends Controller
             SELECT a.*, u.username, u.role
             FROM activity_logs a
             LEFT JOIN users u ON a.user_id = u.id
-            WHERE a.action LIKE '%AUTH%' 
-               OR a.action LIKE '%LOGIN%' 
-               OR a.action LIKE '%OTP%' 
-               OR a.action LIKE '%MFA%' 
-               OR a.action LIKE '%LOCKOUT%' 
-               OR a.action LIKE '%ROLE%'
-               OR a.action LIKE '%SECURITY%'
+            WHERE (
+                a.action LIKE '%AUTH%'
+                OR a.action LIKE '%LOGIN%'
+                OR a.action LIKE '%OTP%'
+                OR a.action LIKE '%MFA%'
+                OR a.action LIKE '%TOTP%'
+                OR a.action LIKE '%LOCKOUT%'
+                OR a.action LIKE '%ROLE%'
+                OR a.action LIKE '%SECURITY%'
+                OR a.action LIKE '%PASSWORD_RESET%'
+                OR a.action LIKE '%STEP_UP%'
+                OR a.action LIKE '%ADMIN_ACCOUNT%'
+                OR a.action LIKE '%TRUSTED_DEVICE%'
+            )
         ";
         if ($filter !== '') {
-            $sql .= " AND (a.action LIKE :filter OR a.description LIKE :filter OR u.username LIKE :filter)";
+            $sql .= " AND (a.action LIKE :filter OR a.description LIKE :filter OR u.username LIKE :filter OR a.ip_address LIKE :filter)";
         }
-        $sql .= " ORDER BY a.id DESC LIMIT 50";
+        $sql .= " ORDER BY a.id DESC LIMIT 100";
 
         $stmt = $this->getPdo()->prepare($sql);
         if ($filter !== '') {
@@ -389,15 +401,20 @@ class AdminController extends Controller
         $empDays = (int)($roleDays['employee'] ?? 30);
         $hrDays = (int)($roleDays['hr'] ?? 7);
         $adminDays = (int)($roleDays['admin'] ?? 7);
+        $otpExpiry = \App\Models\EmailOtp::OTP_LIFETIME;
+        $maxAttempts = \App\Models\EmailOtp::MAX_ATTEMPTS;
+        $lockoutThreshold = \App\Models\EmailOtp::LOCKOUT_THRESHOLD;
+        $idleTimeout = (int)config('config.session_lifetime', 1800);
+        $absLifetime = (int)config('config.session_absolute_lifetime', 43200);
 
         $policy = [
-            'mfa_status'             => 'Enforced (Smart Email OTP + Cryptographic Trusted Devices)',
-            'otp_expiry_seconds'     => (int)config('otp.expiry_seconds', 300),
-            'max_otp_attempts'       => 5,
-            'session_idle_timeout'   => 1800, // 30 minutes
-            'session_max_lifetime'   => (int)config('session_max_lifetime', 43200), // 12 hours
+            'mfa_status'             => 'Enforced (Smart Email OTP + RFC 6238 TOTP + Cryptographic Trusted Devices)',
+            'otp_expiry_seconds'     => $otpExpiry,
+            'max_otp_attempts'       => $maxAttempts,
+            'session_idle_timeout'   => $idleTimeout,
+            'session_max_lifetime'   => $absLifetime,
             'password_algorithm'     => 'Bcrypt (cost 12)',
-            'lockout_policy'         => 'Automatic lockout after 5 consecutive failed verification attempts',
+            'lockout_policy'         => "Challenge invalidates after {$maxAttempts} invalid tries; account lockout triggers after {$lockoutThreshold} failed attempts per 15-minute window",
             'session_fingerprint'    => 'SHA-256 auth-state parity fingerprint (role, status, password hash, employment status)',
             'trusted_device_policy'  => "Fixed expiration ({$empDays}d Employee, {$hrDays}d HR, {$adminDays}d Admin) with selector+validator rotation",
             'trusted_cookie_name'    => (string)($deviceConfig['cookie_name'] ?? 'nexora_td'),
@@ -525,25 +542,27 @@ class AdminController extends Controller
             return;
         }
 
-        // Handle password update if supplied
+        // Handle email or password update — require current password for either security-sensitive change
         $emailChanged = strcasecmp($email, (string)($user['email'] ?? '')) !== 0;
         $passwordChanged = $newPassword !== '';
         $updateData = ['email' => $email];
-        if ($passwordChanged) {
+
+        if ($emailChanged || $passwordChanged) {
             if (!password_verify($currentPassword, (string)($user['password'] ?? ''))) {
-                Session::flash('error', 'Current password verification failed.');
+                Session::flash('error', 'Current password verification is required to change your email address or password.');
                 $this->redirect('/admin/account');
                 return;
             }
+        }
 
-            if (strlen($newPassword) < 8) {
-                Session::flash('error', 'New password must be at least 8 characters long.');
-                $this->redirect('/admin/account');
-                return;
-            }
-
-            if ($newPassword !== $confirmPassword) {
-                Session::flash('error', 'New password and confirmation do not match.');
+        if ($passwordChanged) {
+            $pwErrors = \App\Services\PasswordPolicy::validateForRecovery(
+                $newPassword,
+                $confirmPassword,
+                ['email' => $email, 'username' => (string)($user['username'] ?? '')]
+            );
+            if (!empty($pwErrors)) {
+                Session::flash('error', implode(' ', $pwErrors));
                 $this->redirect('/admin/account');
                 return;
             }

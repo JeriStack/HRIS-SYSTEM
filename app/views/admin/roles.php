@@ -14,22 +14,40 @@ declare(strict_types=1);
  * 4. Permission Audit History
  */
 
-$rolesOverview = $rolesOverview ?? [];
+$rolesOverviewRaw = $rolesOverview ?? [];
+$rolesOverview = [];
+foreach ($rolesOverviewRaw as $key => $row) {
+    if (is_array($row) && isset($row['slug'])) {
+        $rolesOverview[(string)$row['slug']] = $row;
+    } elseif (is_string($key) && is_array($row)) {
+        $rolesOverview[$key] = $row;
+    }
+}
 $groupedPermissions = $groupedPermissions ?? [];
 $rolePermissionsMap = $rolePermissionsMap ?? [];
 $recentAuditLogs = $recentAuditLogs ?? [];
 $userAccessList = $userAccessList ?? [];
 
-$totalPermCount = count(\Core\PermissionRegistry::PERMISSIONS);
+$canonicalSlugs = array_keys(\Core\PermissionRegistry::PERMISSIONS);
+$totalPermCount = count($canonicalSlugs);
+$countCanonical = static function (array $permMap) use ($canonicalSlugs): int {
+    $count = 0;
+    foreach ($canonicalSlugs as $slug) {
+        if (($permMap[$slug] ?? false) === true) {
+            $count++;
+        }
+    }
+    return $count;
+};
 $adminPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_ADMIN] ?? [];
-$adminActiveCount = count(array_filter($adminPerms, fn($v) => $v === true));
+$adminActiveCount = $countCanonical($adminPerms);
 if ($adminActiveCount === 0) {
     $adminActiveCount = \Core\PermissionRegistry::getDefaultPermissionCount(\Core\PermissionRegistry::ROLE_ADMIN);
 }
 $hrPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_HR] ?? [];
-$hrActiveCount = count(array_filter($hrPerms, fn($v) => $v === true));
+$hrActiveCount = $countCanonical($hrPerms);
 $empPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_EMPLOYEE] ?? [];
-$empActiveCount = count(array_filter($empPerms, fn($v) => $v === true));
+$empActiveCount = $countCanonical($empPerms);
 
 $activeTab = $_GET['tab'] ?? 'matrix';
 if (!in_array($activeTab, ['overview', 'matrix', 'users', 'audit'], true)) {
@@ -797,7 +815,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                                                 "employee_no" => $u["employee_no"] ?? "N/A",
                                                 "created_at" => $u["created_at"],
                                                 "effective_count" => $effectiveCount
-                                            ]) ?>)'
+                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                             aria-label="Inspect access for <?= e($fullName) ?>">
                                         Inspect Access
                                     </button>
@@ -1001,7 +1019,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                                                 "action" => $isGranted ? "GRANTED" : "REVOKED",
                                                 "ip" => $log["ip_address"] ?? "127.0.0.1",
                                                 "agent" => $log["user_agent"] ?? "Web Client"
-                                            ]) ?>)'
+                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                             aria-label="Inspect audit event #<?= (int)$log['id'] ?>">
                                         Inspect
                                     </button>
@@ -1258,8 +1276,9 @@ function openSaveModal() {
     let sensitiveTouched = [];
 
     const sensitiveSlugs = [
-        'users.deactivate', 'employees.deactivate', 'leave.approve', 
-        'leave.policies.manage', 'settings.general', 'security.manage'
+        'users.deactivate', 'employees.deactivate', 'leave.approve',
+        'leave_policies.manage', 'system_settings.manage', 'auth_settings.manage',
+        'roles.manage', 'support.confidential_handle'
     ];
 
     checkboxes.forEach(cb => {

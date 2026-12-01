@@ -50,7 +50,17 @@
                 </tr>
                 <tr>
                     <td><strong>SMTP Server Port</strong></td>
-                    <td><code><?= (int)($mailConfig['port'] ?? 1025) ?></code> <span style="font-size: 0.8125rem; color: var(--color-text-muted);">(SMTP socket &bull; View inbox at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary); font-weight: 500;">Mailpit Web UI Port 8025 &nearr;</a>)</span></td>
+                    <?php
+                    $smtpHost = strtolower(trim((string)($mailConfig['host'] ?? '127.0.0.1')));
+                    $smtpPort = (int)($mailConfig['port'] ?? 1025);
+                    $isLocalMailpit = $smtpPort === 1025 && in_array($smtpHost, ['mailpit', '127.0.0.1', 'localhost'], true);
+                    ?>
+                    <td>
+                        <code><?= $smtpPort ?></code>
+                        <?php if ($isLocalMailpit): ?>
+                            <span style="font-size: 0.8125rem; color: var(--color-text-muted);">(Local dev Mailpit SMTP &bull; View inbox at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary); font-weight: 500;">Mailpit Web UI :8025 &nearr;</a>)</span>
+                        <?php endif; ?>
+                    </td>
                     <td><span class="badge badge-neutral">Standard</span></td>
                 </tr>
                 <tr>

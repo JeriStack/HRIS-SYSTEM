@@ -39,15 +39,22 @@
                     Assigned Application Role <span style="color: var(--color-error, #DC2626);">*</span>
                 </label>
                 <select id="role" name="role" required style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--color-border-dark, #CBD5E1); border-radius: 0.375rem; font-size: 0.875rem; background: var(--color-bg-surface, #FFFFFF);">
+                    <?php if (($targetUser['role'] ?? '') === 'admin'): ?>
+                        <option value="admin" selected>
+                            Administrator (admin) — System governance, user accounts, RBAC, security &amp; HR support escalation
+                        </option>
+                    <?php endif; ?>
                     <option value="hr" <?= $targetUser['role'] === 'hr' ? 'selected' : '' ?>>
-                        HR Officer (hr) — Full workforce management, user accounts, employees, departments, positions, leaves
+                        HR Officer (hr) — Workforce operations, employees, departments, positions, leaves &amp; announcements
                     </option>
                     <option value="employee" <?= $targetUser['role'] === 'employee' ? 'selected' : '' ?>>
                         Employee (employee) — Self-service portal, personal profile, own leave requests
                     </option>
                 </select>
                 <small style="display: block; color: var(--color-text-muted, #64748B); font-size: 0.75rem; margin-top: 0.35rem;">
-                    Allowed role values are strictly constrained to <code>hr</code> and <code>employee</code>.
+                    <?= ($targetUser['role'] ?? '') === 'admin'
+                        ? 'Administrator accounts retain system governance clearance; additional Administrators are provisioned via CLI.'
+                        : 'Operational roles are constrained to <code>hr</code> and <code>employee</code>.' ?>
                 </small>
             </div>
 

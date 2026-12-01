@@ -370,10 +370,12 @@ class EmployeeController extends Controller
             return;
         }
 
-        // Deactivating through the edit form is a sensitive operation as well
+        // Deactivating or reactivating through the edit form is a sensitive operation
         $isDeactivating = ($employee['employment_status'] === 'Active' && $data['employment_status'] !== 'Active');
-        if ($isDeactivating) {
-            $stepUp = (new StepUpAuthService($this->userModel))->verify('EMPLOYEE_DEACTIVATE', $_POST[StepUpAuthService::FIELD] ?? null);
+        $isReactivating = ($employee['employment_status'] !== 'Active' && $data['employment_status'] === 'Active');
+        if ($isDeactivating || $isReactivating) {
+            $stepUpAction = $isReactivating ? 'EMPLOYEE_REACTIVATE' : 'EMPLOYEE_DEACTIVATE';
+            $stepUp = (new StepUpAuthService($this->userModel))->verify($stepUpAction, $_POST[StepUpAuthService::FIELD] ?? null);
             if (!$stepUp['ok']) {
                 Session::flash('error', $stepUp['error']);
                 Session::flash('old', array_diff_key($_POST, array_flip([StepUpAuthService::FIELD, '_csrf_token'])));

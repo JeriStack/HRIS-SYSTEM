@@ -59,8 +59,21 @@
                                 <div class="action-btns" style="justify-content: flex-end;">
                                     <?php if (can('positions.manage')): ?>
                                         <a href="<?= url('/hr/positions/' . $pos['id'] . '/edit') ?>" class="btn btn-secondary btn-sm" title="Edit Position">
-                                            ✏️ Edit
+                                            Edit
                                         </a>
+                                        <?php $posHasDeps = ((int)($pos['total_employee_count'] ?? 0) > 0); ?>
+                                        <?php if ($posHasDeps): ?>
+                                            <button type="button" class="btn btn-secondary btn-sm" disabled title="Reassign all employees from this position before deleting">
+                                                Delete
+                                            </button>
+                                        <?php else: ?>
+                                            <form method="POST" action="<?= url('/hr/positions/' . $pos['id'] . '/delete') ?>" style="display:inline;margin:0;" onsubmit="return confirm('Delete position <?= e($pos['position_name']) ?>? This action cannot be undone.');">
+                                                <?= csrfField() ?>
+                                                <button type="submit" class="btn btn-danger btn-sm" title="Delete Position">
+                                                    Delete
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="badge badge-neutral">Read-Only</span>
                                     <?php endif; ?>
@@ -71,12 +84,13 @@
                 <?php else: ?>
                     <tr>
                         <td colspan="6" style="padding: 3rem 1rem; text-align: center; color: var(--color-text-muted, #94A3B8);">
-                            <div style="font-size: 2rem; margin-bottom: 0.5rem;">💼</div>
                             <div style="font-size: 1rem; font-weight: 600; color: var(--color-text-body, #475569);">No Job Positions Found</div>
                             <p style="margin: 0.25rem 0 1rem 0; font-size: 0.875rem;">
                                 <?= !empty($selectedDeptId) ? 'No positions registered for this department.' : 'Get started by creating a position classification.' ?>
                             </p>
-                            <a href="<?= url('/hr/positions/create') ?>" class="btn btn-primary btn-sm">Add Position</a>
+                            <?php if (can('positions.manage')): ?>
+                                <a href="<?= url('/hr/positions/create') ?>" class="btn btn-primary btn-sm">Add Position</a>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endif; ?>

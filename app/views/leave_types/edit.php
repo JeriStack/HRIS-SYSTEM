@@ -87,6 +87,7 @@ $currentClassif = (string)($type['classification'] ?? 'Company');
 
                 <div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: var(--space-4);">
                     <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-size-sm);">
+                        <input type="hidden" name="is_paid" value="0">
                         <input type="checkbox" name="is_paid" value="1" <?= !empty($type['is_paid']) ? 'checked' : '' ?>> Paid Leave
                     </label>
                     <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-size-sm);">

@@ -10,9 +10,15 @@
         <h1>Leave Utilization & Applications Report</h1>
         <p>Operational audit of employee absence requests, approved utilization, pending review pipeline, and quotas.</p>
     </div>
-    <div class="page-actions">
+    <div class="page-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <?php if (can('reports.export')): ?>
+            <?php $leaveExportQuery = http_build_query(array_filter($filters ?? [], static fn($v): bool => $v !== null && $v !== '')); ?>
+            <a href="<?= url('/reports/leaves/export' . ($leaveExportQuery !== '' ? '?' . $leaveExportQuery : '')) ?>" class="btn btn-primary btn-sm">
+                Export CSV
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-secondary btn-sm" onclick="window.print();">
-            <span>🖨️</span> Print Report
+            Print Report
         </button>
     </div>
 </div>

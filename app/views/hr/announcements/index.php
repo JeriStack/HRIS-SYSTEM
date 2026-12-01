@@ -201,10 +201,13 @@ dialog.ann-native-dialog::backdrop {
     </a>
     <a href="<?= url('/hr/announcements?status=Archived') ?>" class="ann-ledger-cell">
         <div class="ann-ledger-label">
-            <span>Expired / Archived</span>
+            <span>Archived</span>
             <?= icon('archive', 15) ?>
         </div>
-        <div class="ann-ledger-val"><?= (int)(($stats['expired'] ?? 0) + ($stats['archived'] ?? 0)) ?></div>
+        <div class="ann-ledger-val"><?= (int)($stats['archived'] ?? 0) ?></div>
+        <?php if ((int)($stats['expired'] ?? 0) > 0): ?>
+            <div style="font-size: 0.72rem; color: var(--color-text-muted); margin-top: 0.15rem;"><?= (int)$stats['expired'] ?> expired</div>
+        <?php endif; ?>
     </a>
 </section>
 

@@ -197,9 +197,7 @@ class AnnouncementControllerAdapter
             }
 
             // Post-commit dispatch (only after DB transaction has committed)
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             $msg = match ($finalStatus) {
                 'Published' => 'Announcement published successfully.',
@@ -382,6 +380,8 @@ class AnnouncementControllerAdapter
                             throw new InvalidArgumentException('Scheduled publication date and time is required when scheduling.');
                         }
                         $announcement->schedule($scheduledAt, $actorUserId, $expiresAt, $clock);
+                    } elseif ($announcement->status()->isScheduled() && $publishAction === 'draft') {
+                        $announcement->cancelSchedule($actorUserId, $clock);
                     } elseif ($announcement->status()->isScheduled() && $scheduledAt !== null) {
                         $announcement->schedule($scheduledAt, $actorUserId, $expiresAt, $clock);
                     }
@@ -408,9 +408,7 @@ class AnnouncementControllerAdapter
                 $this->attachmentService->rollbackStoredFiles($removedAttachmentPaths);
             }
 
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             return AnnouncementOperationResult::ok(
                 'Announcement updated successfully.',
@@ -470,9 +468,7 @@ class AnnouncementControllerAdapter
                 }
             });
 
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             return AnnouncementOperationResult::ok(
                 'Announcement published and queued for audience notification.',
@@ -539,9 +535,7 @@ class AnnouncementControllerAdapter
                 }
             });
 
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             return AnnouncementOperationResult::ok(
                 'Announcement scheduled successfully.',
@@ -614,9 +608,7 @@ class AnnouncementControllerAdapter
                 }
             });
 
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             return AnnouncementOperationResult::ok(
                 'Scheduled publication cancelled. Announcement returned to Draft.',
@@ -674,9 +666,7 @@ class AnnouncementControllerAdapter
                 }
             });
 
-            foreach ($events as $event) {
-                $this->eventDispatcher->dispatch($event);
-            }
+            $this->dispatchAndAcknowledgeOutbox($events, $announcementId);
 
             return AnnouncementOperationResult::ok(
                 'Announcement archived.',
@@ -1013,5 +1003,25 @@ class AnnouncementControllerAdapter
         }
 
         return $targets;
+    }
+
+    /**
+     * Dispatch committed domain events immediately and acknowledge corresponding
+     * pending outbox rows so the async outbox relay never double-dispatches them.
+     *
+     * @param list<DomainEventInterface> $events
+     */
+    private function dispatchAndAcknowledgeOutbox(array $events, int $announcementId): void
+    {
+        foreach ($events as $event) {
+            $this->eventDispatcher->dispatch($event);
+            if ($this->outboxRepository instanceof MySqlOutboxRepository && $announcementId > 0) {
+                $this->outboxRepository->markPendingProcessedForAggregate(
+                    'Announcement',
+                    (string)$announcementId,
+                    get_class($event)
+                );
+            }
+        }
     }
 }

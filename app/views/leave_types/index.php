@@ -10,14 +10,18 @@ $selectedStatus = (string)($selectedStatus ?? '');
         <p>Configure statutory and company leave benefits, entitlement models, SIL offset behavior, and versioned rules.</p>
     </div>
     <div class="page-actions">
-        <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
-            <?= icon('check-circle', 15) ?>
-            <span>Leave Qualifications</span>
-        </a>
-        <a href="<?= url('/hr/leave-types/create') ?>" class="btn btn-primary btn-sm">
-            <?= icon('plus', 15) ?>
-            <span>Create Leave Classification</span>
-        </a>
+        <?php if (can('leave_qualifications.verify')): ?>
+            <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
+                <?= icon('check-circle', 15) ?>
+                <span>Leave Qualifications</span>
+            </a>
+        <?php endif; ?>
+        <?php if (can('leave_types.manage')): ?>
+            <a href="<?= url('/hr/leave-types/create') ?>" class="btn btn-primary btn-sm">
+                <?= icon('plus', 15) ?>
+                <span>Create Leave Classification</span>
+            </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -103,11 +107,15 @@ $selectedStatus = (string)($selectedStatus ?? '');
                             <span class="badge <?= $isActive ? 'badge-success' : 'badge-neutral' ?>"><?= e((string)($lt['status'] ?? 'Active')) ?></span>
                         </td>
                         <td class="text-right" style="white-space: nowrap;">
-                            <a href="<?= url('/hr/leave-types/' . (int)$lt['id'] . '/edit') ?>" class="btn btn-secondary btn-xs">Edit &amp; Versions</a>
-                            <form method="POST" action="<?= url('/hr/leave-types/' . $lt['id'] . '/toggle-status') ?>" style="display: inline;" onsubmit="return confirm('Confirm <?= $isActive ? 'deactivation' : 'activation' ?> of <?= addslashes((string)$lt['leave_name']) ?>? Historical records will be safely preserved.');">
-                                <?= csrf_field() ?>
-                                <button type="submit" class="btn btn-secondary btn-xs"><?= $isActive ? 'Deactivate' : 'Activate' ?></button>
-                            </form>
+                            <?php if (can('leave_types.manage')): ?>
+                                <a href="<?= url('/hr/leave-types/' . (int)$lt['id'] . '/edit') ?>" class="btn btn-secondary btn-xs">Edit &amp; Versions</a>
+                                <form method="POST" action="<?= url('/hr/leave-types/' . $lt['id'] . '/toggle-status') ?>" style="display: inline;" onsubmit="return confirm('Confirm <?= $isActive ? 'deactivation' : 'activation' ?> of <?= addslashes((string)$lt['leave_name']) ?>? Historical records will be safely preserved.');">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" class="btn btn-secondary btn-xs"><?= $isActive ? 'Deactivate' : 'Activate' ?></button>
+                                </form>
+                            <?php else: ?>
+                                <span class="badge badge-neutral">Read-Only</span>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; endif; ?>

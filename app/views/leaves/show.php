@@ -7,7 +7,10 @@
 $leave = $req ?? $leave ?? [];
 $userRole = strtolower((string)($user['role'] ?? ''));
 $isHrOrAdmin = in_array($userRole, ['admin', 'hr'], true);
-$canReviewLeave = ($userRole === 'hr') && can('leave.approve');
+$canApproveLeave = ($userRole === 'hr') && can('leave.approve');
+$canRejectLeave = ($userRole === 'hr') && can('leave.reject');
+$canCancelApproved = ($userRole === 'hr') && can('leave.cancel');
+$canReviewLeave = $canApproveLeave || $canRejectLeave;
 $isOwner = !empty($user['employee_id']) && (int)$user['employee_id'] === (int)($leave['employee_id'] ?? 0);
 $canViewUnmasked = $canViewUnmasked ?? true;
 $isConfidential = $isConfidential ?? !empty($leave['is_confidential']);
@@ -217,26 +220,32 @@ $maxMb = number_format(((int)($maxDocBytes ?? 5242880)) / (1024 * 1024), 0);
                     <div style="display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--color-border-subtle);">
                         <?php if ($canReviewLeave): ?>
                             <div style="display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center;">
-                                <form method="POST" action="<?= url('/leaves/' . $id . '/approve') ?>" style="display:inline;">
-                                    <?= csrf_field() ?>
-                                    <button type="submit" class="btn btn-success btn-sm">
-                                        <?= icon('check', 15) ?>
-                                        <span>Approve Request</span>
-                                    </button>
-                                </form>
+                                <?php if ($canApproveLeave): ?>
+                                    <form method="POST" action="<?= url('/leaves/' . $id . '/approve') ?>" style="display:inline;">
+                                        <?= csrf_field() ?>
+                                        <button type="submit" class="btn btn-success btn-sm">
+                                            <?= icon('check', 15) ?>
+                                            <span>Approve Request</span>
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
 
-                                <form method="POST" action="<?= url('/leaves/' . $id . '/reject') ?>" style="display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                                    <?= csrf_field() ?>
-                                    <input type="text" name="rejection_reason" placeholder="Reason for rejection..." class="form-input" style="width: 240px;" required>
-                                    <button type="submit" class="btn btn-danger btn-sm">Reject Request</button>
-                                </form>
+                                <?php if ($canRejectLeave): ?>
+                                    <form method="POST" action="<?= url('/leaves/' . $id . '/reject') ?>" style="display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                        <?= csrf_field() ?>
+                                        <input type="text" name="rejection_reason" placeholder="Reason for rejection..." class="form-input" style="width: 240px;" required>
+                                        <button type="submit" class="btn btn-danger btn-sm">Reject Request</button>
+                                    </form>
+                                <?php endif; ?>
                             </div>
 
-                            <form method="POST" action="<?= url('/leaves/' . $id . '/request-info') ?>" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                                <?= csrf_field() ?>
-                                <input type="text" name="info_request_note" class="form-input" style="flex: 1; min-width: 240px;" placeholder="Request clarification or missing document from employee (keeps status Pending)..." required>
-                                <button type="submit" class="btn btn-secondary btn-sm">Request Additional Info</button>
-                            </form>
+                            <?php if ($canApproveLeave): ?>
+                                <form method="POST" action="<?= url('/leaves/' . $id . '/request-info') ?>" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                    <?= csrf_field() ?>
+                                    <input type="text" name="info_request_note" class="form-input" style="flex: 1; min-width: 240px;" placeholder="Request clarification or missing document from employee (keeps status Pending)..." required>
+                                    <button type="submit" class="btn btn-secondary btn-sm">Request Additional Info</button>
+                                </form>
+                            <?php endif; ?>
                         <?php endif; ?>
 
                         <?php if ($isOwner): ?>
@@ -248,6 +257,23 @@ $maxMb = number_format(((int)($maxDocBytes ?? 5242880)) / (1024 * 1024), 0);
                                 </form>
                             </div>
                         <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+
+                <!-- HR Action: Cancel Approved Leave & Restore Balance -->
+                <?php if ($status === 'Approved' && $canCancelApproved): ?>
+                    <div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); margin-top: var(--space-3); border-top: 1px solid var(--color-border-subtle);">
+                        <div>
+                            <h3 style="margin: 0 0 0.25rem; font-size: var(--font-size-sm); color: var(--color-danger);">Cancel Approved Leave &amp; Restore Balance</h3>
+                            <p style="margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted);">
+                                Reversing an approved leave request marks it Cancelled, restores deducted leave days to the employee's ledger, and notifies the employee. A reason is required.
+                            </p>
+                        </div>
+                        <form method="POST" action="<?= url('/leaves/' . $id . '/cancel') ?>" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;" onsubmit="return confirm('Cancel this approved leave request and restore the employee\'s leave balance?');">
+                            <?= csrf_field() ?>
+                            <input type="text" name="cancellation_reason" class="form-input" style="flex: 1; min-width: 240px;" placeholder="Mandatory reason for cancelling approved leave..." required minlength="3" maxlength="500">
+                            <button type="submit" class="btn btn-danger btn-sm">Cancel Approved Leave</button>
+                        </form>
                     </div>
                 <?php endif; ?>
             </div>

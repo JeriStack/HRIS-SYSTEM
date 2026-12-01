@@ -15,7 +15,9 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\User;
+use App\Models\UserTotp;
 use App\Services\AuthRiskService;
+use App\Services\TotpService;
 use App\Services\TrustedDeviceService;
 use Core\Controller;
 use Core\Database;
@@ -80,22 +82,44 @@ class AccountSecurityController extends Controller
         $recentEvents = $this->getRecentUserAuthEvents($userId);
         $sessionUser = currentUser() ?? [];
 
+        $totpEnabled = false;
+        $totpConfirmedAt = null;
+        $totpRecoveryCount = 0;
+        $totpHasPendingEnrollment = false;
+        try {
+            $totpRow = (new UserTotp())->findByUserId($userId);
+            if ($totpRow !== null) {
+                $totpEnabled = ((int)($totpRow['is_enabled'] ?? 0) === 1);
+                $totpConfirmedAt = $totpRow['confirmed_at'] ?? null;
+                $totpHasPendingEnrollment = !$totpEnabled && !empty($totpRow['encrypted_secret']);
+                $decodedCodes = json_decode((string)($totpRow['recovery_codes'] ?? '[]'), true);
+                $totpRecoveryCount = is_array($decodedCodes) ? count($decodedCodes) : 0;
+            }
+        } catch (Throwable) {
+        }
+        $totpSetupPreview = Session::getFlash('totp_setup_preview');
+
         $this->view('account.security', [
-            'pageTitle'        => 'Security & Trusted Devices',
-            'user'             => $user,
-            'role'             => $role,
-            'devices'          => $devices,
-            'activeCount'      => $activeCount,
-            'currentDevice'    => $currentDevice,
-            'trustDays'        => $trustDays,
-            'employeeDays'     => (int)($deviceConfig['trust_days_by_role']['employee'] ?? 30),
-            'hrDays'           => (int)($deviceConfig['trust_days_by_role']['hr'] ?? 7),
-            'maxDevices'       => (int)($deviceConfig['max_devices_per_user'] ?? 10),
-            'stepUpReason'     => $stepUpReason,
-            'securityState'    => $securityState,
-            'recentEvents'     => $recentEvents,
-            'loginAuthMethod'  => (string)($sessionUser['login_auth_method'] ?? 'email_otp'),
-            'csrfToken'        => csrf_token(),
+            'pageTitle'                => 'Security & Trusted Devices',
+            'user'                     => $user,
+            'role'                     => $role,
+            'devices'                  => $devices,
+            'activeCount'              => $activeCount,
+            'currentDevice'            => $currentDevice,
+            'trustDays'                => $trustDays,
+            'employeeDays'             => (int)($deviceConfig['trust_days_by_role']['employee'] ?? 30),
+            'hrDays'                   => (int)($deviceConfig['trust_days_by_role']['hr'] ?? 7),
+            'maxDevices'               => (int)($deviceConfig['max_devices_per_user'] ?? 10),
+            'stepUpReason'             => $stepUpReason,
+            'securityState'            => $securityState,
+            'recentEvents'             => $recentEvents,
+            'loginAuthMethod'          => (string)($sessionUser['login_auth_method'] ?? 'email_otp'),
+            'totpEnabled'              => $totpEnabled,
+            'totpConfirmedAt'          => $totpConfirmedAt,
+            'totpRecoveryCount'        => $totpRecoveryCount,
+            'totpHasPendingEnrollment' => $totpHasPendingEnrollment,
+            'totpSetupPreview'         => is_array($totpSetupPreview) ? $totpSetupPreview : null,
+            'csrfToken'                => csrf_token(),
         ], 'app');
     }
 
@@ -270,6 +294,177 @@ class AccountSecurityController extends Controller
     }
 
     /**
+     * Begin TOTP Authenticator enrollment: generate secret + recovery codes and save unconfirmed.
+     * Route: POST /account/security/totp/setup
+     */
+    public function setupTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $user = $this->userModel->findById($userId);
+        if (!$user) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        try {
+            $totpService = new TotpService();
+            $totpModel = new UserTotp();
+
+            $plainSecret = $totpService->generateSecret();
+            $encryptedSecret = $totpService->encryptSecret($plainSecret);
+            $recovery = $totpService->generateRecoveryCodes(8);
+
+            $totpModel->enrollSecret($userId, $encryptedSecret, $recovery['hashed']);
+
+            $accountLabel = (string)($user['email'] ?? $user['username'] ?? ('user-' . $userId));
+            $otpAuthUri = $totpService->getOtpAuthUri($accountLabel, $plainSecret, 'NEXORA HR');
+
+            $this->userModel->logActivity(
+                $userId,
+                'TOTP_SETUP_STARTED',
+                'Initiated Authenticator App (TOTP) 2FA enrollment.',
+                'user_totp',
+                (string)$userId
+            );
+
+            Session::flash('totp_setup_preview', [
+                'secret'         => $plainSecret,
+                'otpauth_uri'    => $otpAuthUri,
+                'recovery_codes' => $recovery['plain'],
+            ]);
+            Session::flash('info', 'Add the setup key to your authenticator app, save your recovery codes, and enter a 6-digit code below to activate TOTP.');
+        } catch (Throwable $e) {
+            error_log('[AccountSecurityController::setupTotp] ' . $e->getMessage());
+            Session::flash('error', 'Unable to start Authenticator App setup right now.');
+        }
+
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
+     * Confirm and enable TOTP Authenticator enrollment after verifying a live 6-digit code.
+     * Route: POST /account/security/totp/enable
+     */
+    public function enableTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $code = trim((string)($_POST['totp_code'] ?? ''));
+        if (!preg_match('/^[0-9]{6}$/', $code)) {
+            Session::flash('error', 'Please enter the 6-digit code shown in your authenticator app.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        try {
+            $totpModel = new UserTotp();
+            $totpService = new TotpService();
+            $row = $totpModel->findByUserId($userId);
+
+            if (!$row || empty($row['encrypted_secret'])) {
+                Session::flash('error', 'No pending authenticator setup found. Click "Set Up Authenticator App" first.');
+                $this->redirect('/account/security#authenticator');
+                return;
+            }
+
+            $plainSecret = $totpService->decryptSecret((string)$row['encrypted_secret']);
+            $result = $totpService->verifyCode($plainSecret, $code);
+
+            if (!$result['valid'] || $result['matched_timestep'] === null) {
+                Session::flash('error', 'The 6-digit verification code did not match. Ensure your device clock is synchronized and try again.');
+                $this->redirect('/account/security#authenticator');
+                return;
+            }
+
+            $totpModel->confirmEnrollment($userId, $result['matched_timestep']);
+            $this->userModel->logActivity(
+                $userId,
+                'TOTP_ENABLED',
+                'Enabled Authenticator App (TOTP) two-factor authentication.',
+                'user_totp',
+                (string)$userId
+            );
+
+            Session::flash('success', 'Authenticator App (TOTP) two-factor authentication is now enabled for your account.');
+        } catch (Throwable $e) {
+            error_log('[AccountSecurityController::enableTotp] ' . $e->getMessage());
+            Session::flash('error', 'Unable to verify and enable Authenticator App right now.');
+        }
+
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
+     * Disable TOTP Authenticator 2FA after verifying current account password.
+     * Route: POST /account/security/totp/disable
+     */
+    public function disableTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $authUser = $this->userModel->findByIdWithAuthState($userId);
+        if (!$authUser) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $submittedPassword = (string)($_POST['current_password'] ?? '');
+        if ($submittedPassword === '') {
+            Session::flash('error', 'Please enter your current password to disable Authenticator App 2FA.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        $recentFailures = $this->userModel->countRecentActions($userId, 'STEP_UP_FAILED', 900);
+        if ((int)($recentFailures['count'] ?? 0) >= 5) {
+            Session::flash('error', 'Too many failed password verification attempts. Please wait 15 minutes before retrying.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        if (!password_verify($submittedPassword, (string)($authUser['password'] ?? ''))) {
+            $this->userModel->logActivity(
+                $userId,
+                'STEP_UP_FAILED',
+                'Failed password confirmation during TOTP disable attempt.',
+                'user_totp',
+                (string)$userId,
+                null,
+                null,
+                'FAILURE'
+            );
+            Session::flash('error', 'Incorrect password. Authenticator App 2FA remains enabled.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        (new UserTotp())->disableTotp($userId);
+        $this->userModel->logActivity(
+            $userId,
+            'TOTP_DISABLED',
+            'Disabled Authenticator App (TOTP) 2FA; account reverted to Email OTP verification.',
+            'user_totp',
+            (string)$userId
+        );
+
+        Session::flash('success', 'Authenticator App (TOTP) has been disabled. Your account will use Email OTP on next sign-in.');
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
      * Fetch recent safe authentication & trusted-device activity metadata for the owner only.
      *
      * @return array<int, array<string, mixed>>
@@ -285,6 +480,7 @@ class AccountSecurityController extends Controller
                   AND (
                       action LIKE 'AUTH_%'
                       OR action LIKE 'OTP_%'
+                      OR action LIKE 'TOTP_%'
                       OR action LIKE 'STEP_UP_%'
                       OR action = 'ADMIN_ACCOUNT_UPDATED'
                   )

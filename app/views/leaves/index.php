@@ -221,7 +221,9 @@
                                                 <span>✓</span> Approve
                                             </button>
                                         </form>
+                                    <?php endif; ?>
 
+                                    <?php if ($status === 'Pending' && can('leave.reject')): ?>
                                         <!-- Reject Action with Prompt -->
                                         <form method="POST" action="<?= url('/leaves/' . $req['id'] . '/reject') ?>" style="display: inline;" onsubmit="return promptRejectionReason(this, <?= $req['id'] ?>);">
                                             <?= csrf_field() ?>

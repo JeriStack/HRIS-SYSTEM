@@ -29,10 +29,9 @@ class LeaveApprovalQueueService
      */
     public function buildPendingApprovalQueue(?int $departmentId = null, int $limit = 50): Queue
     {
-        // Fetch pending leave requests. getAllRequests signature is
-        // (status, empId, limit, startDate, endDate, deptId): the department filter
-        // must go in the deptId slot, not the empId slot, and the limit must be applied in SQL.
-        $requests = $this->leaveModel->getAllRequests('Pending', null, $limit > 0 ? $limit : null, null, null, $departmentId);
+        // Fetch pending leave requests in true FIFO order (oldest first) so SQL LIMIT
+        // never drops older submissions behind newer ones.
+        $requests = $this->leaveModel->getAllRequests('Pending', null, $limit > 0 ? $limit : null, null, null, $departmentId, 'ASC');
 
         // Sort deterministically by applied_at / created_at ascending, then id ascending
         usort($requests, function (array $a, array $b): int {

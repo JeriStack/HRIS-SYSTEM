@@ -416,13 +416,26 @@ class ProfileCorrectionRequest extends Model
 
                 // Keep login email synchronized only when HR explicitly approves a Work Email change
                 if ($fieldName === 'email' && $persistedVal !== null) {
+                    $normalizedEmail = strtolower((string)$persistedVal);
                     $stmtUserSync = $this->db->prepare(
                         "UPDATE users SET email = :email WHERE employee_id = :emp_id"
                     );
                     $stmtUserSync->execute([
-                        'email'  => strtolower((string)$persistedVal),
+                        'email'  => $normalizedEmail,
                         'emp_id' => $employeeId,
                     ]);
+
+                    $linkedUser = $this->fetchOne(
+                        "SELECT id FROM users WHERE employee_id = :emp_id LIMIT 1",
+                        ['emp_id' => $employeeId]
+                    );
+                    if ($linkedUser && !empty($linkedUser['id'])) {
+                        try {
+                            (new \App\Services\AuthRiskService($this->db))->flagEmailChanged((int)$linkedUser['id']);
+                        } catch (\Throwable $e) {
+                            error_log('[ProfileCorrectionRequest::review] Failed to flag email change step-up: ' . $e->getMessage());
+                        }
+                    }
                 }
 
                 // Append immutable employment history record if organizational assignment/type changed
@@ -608,8 +621,16 @@ class ProfileCorrectionRequest extends Model
                 return 'Please enter a valid work email address.';
             }
             $empModel = new Employee($this->db);
-            if (!$empModel->isEmailUnique($value, (int)($employee['id'] ?? 0))) {
+            $empId = (int)($employee['id'] ?? 0);
+            if (!$empModel->isEmailUnique($value, $empId)) {
                 return 'That email address is already assigned to another employee.';
+            }
+            $userEmailCollision = (int)$this->fetchColumn(
+                "SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(:email) AND (employee_id IS NULL OR employee_id != :emp_id)",
+                ['email' => trim($value), 'emp_id' => $empId]
+            );
+            if ($userEmailCollision > 0) {
+                return 'That email address is already linked to another user account.';
             }
             return null;
         }
