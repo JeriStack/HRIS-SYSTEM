@@ -115,7 +115,8 @@ class ActivityLogController extends Controller
     }
 
     /**
-     * Export Audit Trail to CSV with formula injection defense
+     * Export Audit Trail to RFC 4180 CSV with formula injection defense, chunked streaming,
+     * filter & sort preservation, and optional before/after redacted change diffs.
      * Route: GET /activity-logs/export
      */
     public function export(): void
@@ -138,19 +139,71 @@ class ActivityLogController extends Controller
         ];
 
         $activeFilters = array_filter($filters, fn($v) => $v !== null && $v !== '');
-        $csvContent = $this->logModel->exportCsv($activeFilters);
 
-        $filename = 'nexora_audit_trail_' . date('Y-m-d_His') . '.csv';
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'      => 'activity-logs',
+            'base_url'      => '/activity-logs',
+            'default_sort'  => 'created_at',
+            'default_dir'   => 'desc',
+            'allowed_sorts' => [
+                'created_at'  => 'a.created_at',
+                'actor'       => 'u.username',
+                'action'      => 'a.action',
+                'category'    => 'a.category',
+                'entity_type' => 'a.entity_type',
+                'status'      => 'a.status',
+                'ip_address'  => 'a.ip_address',
+            ],
+        ]);
+        $orderBy = ServerDataTable::resolveSqlOrderBy($dtState, 'a.id DESC');
 
-        header('Content-Type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Cache-Control: no-store, no-cache, must-revalidate, private');
-        header('X-Content-Type-Options: nosniff');
-        header('Pragma: no-cache');
-        header('Expires: 0');
+        $includeDiffs = !empty($_GET['include_diffs']) && (string)$_GET['include_diffs'] !== '0';
+        $scope = strtolower(trim((string)($_GET['scope'] ?? 'filtered')));
+        $exportOptions = [
+            'include_diffs' => $includeDiffs,
+            'max_rows'      => AuditService::CSV_MAX_ROWS,
+            'offset'        => 0,
+        ];
 
-        echo "\xEF\xBB\xBF"; // UTF-8 BOM for Excel compatibility
-        echo $csvContent;
+        if ($scope === 'page') {
+            $perPage = (int)$dtState['per_page'];
+            $page = max(1, (int)$dtState['page']);
+            $exportOptions['max_rows'] = $perPage;
+            $exportOptions['offset'] = ($page - 1) * $perPage;
+        }
+
+        $totalMatching = $this->logModel->countFiltered($activeFilters);
+        $categorySlug = !empty($activeFilters['category'])
+            ? '_' . preg_replace('/[^a-z0-9_-]+/i', '_', strtolower((string)$activeFilters['category']))
+            : '';
+        $diffSlug = $includeDiffs ? '_with_diffs' : '';
+        $filename = 'nexora_audit_trail' . $categorySlug . $diffSlug . '_' . date('Y-m-d_His') . '.csv';
+
+        // Discard any accidental buffered output before streaming binary/CSV headers
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Cache-Control: no-store, no-cache, must-revalidate, private');
+            header('X-Content-Type-Options: nosniff');
+            header('X-Export-Total-Matching: ' . $totalMatching);
+            header('X-Export-Max-Rows: ' . (int)$exportOptions['max_rows']);
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out === false) {
+            http_response_code(500);
+            exit;
+        }
+
+        fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM for clean Excel compatibility
+        $this->logModel->streamExportCsv($out, $activeFilters, $orderBy, $exportOptions);
+        fclose($out);
         exit;
     }
 }

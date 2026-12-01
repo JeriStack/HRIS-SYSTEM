@@ -27,9 +27,18 @@ $user = $user ?? currentUser();
 $startEntry = $totalCount > 0 ? (($page - 1) * $perPage) + 1 : 0;
 $endEntry = min($totalCount, $page * $perPage);
 
-// Build query string for pagination and export links preserving active filters
-$exportQueryParams = http_build_query($activeFilters);
+// Build query string for export links preserving active filters and active column sort order
+$exportParams = $activeFilters;
+if (!empty($dt['sort'])) {
+    $exportParams['sort'] = (string)$dt['sort'];
+    $exportParams['dir'] = (string)($dt['dir'] ?? 'desc');
+}
+$exportQueryParams = http_build_query($exportParams);
 $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $exportQueryParams : ''));
+$exportDiffQueryParams = http_build_query(array_merge($exportParams, ['include_diffs' => 1]));
+$exportDiffUrl = url('/activity-logs/export?' . $exportDiffQueryParams);
+$exportCount = min($totalCount, \Core\AuditService::CSV_MAX_ROWS);
+$exportCapped = $totalCount > \Core\AuditService::CSV_MAX_ROWS;
 ?>
 
 <!-- Scoped Styling for Audit Trail Dashboard -->
@@ -311,7 +320,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
      AUDIT TRAIL DATA TABLE
      ========================================================================= -->
 <div class="card" style="margin-bottom: var(--space-6);">
-    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
         <div>
             <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;">
                 <span>📜</span> Audit Activity Records
@@ -320,7 +329,13 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                 Showing entries <?= $startEntry ?> to <?= $endEntry ?> of <?= number_format($totalCount) ?> total recorded events
             </span>
         </div>
-        <div>
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <a href="<?= e($exportUrl) ?>" class="btn btn-outline btn-sm" title="<?= $exportCapped ? 'Exports up to ' . number_format(\Core\AuditService::CSV_MAX_ROWS) . ' matching rows in current sort order' : 'Export all matching rows in current sort order' ?>">
+                <span>📥</span> Export CSV (<?= number_format($exportCount) ?><?= $exportCapped ? '+' : '' ?>)
+            </a>
+            <a href="<?= e($exportDiffUrl) ?>" class="btn btn-outline btn-sm" title="Export matching rows including redacted Before/After JSON change diffs">
+                <span>🔍</span> CSV + Diffs
+            </a>
             <span class="badge badge-neutral" style="font-size: 0.75rem;">Page <?= $page ?> of <?= $totalPages ?></span>
         </div>
     </div>

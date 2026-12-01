@@ -797,10 +797,14 @@ class ReportController extends Controller
      */
     private function streamCsv(string $filename, array $headers, array $rows): void
     {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
         if (!headers_sent()) {
             header('Content-Type: text/csv; charset=UTF-8');
             header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $filename) . '"');
-            header('Cache-Control: no-store, no-cache, must-revalidate');
+            header('Cache-Control: no-store, no-cache, must-revalidate, private');
             header('X-Content-Type-Options: nosniff');
         }
 
@@ -808,11 +812,11 @@ class ReportController extends Controller
         if ($out === false) {
             return;
         }
-        // UTF-8 BOM for clean Excel compatibility
+        // UTF-8 BOM for clean Excel compatibility + explicit RFC 4180 escape param (PHP 8.4/8.5 safe)
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, $headers);
+        fputcsv($out, $headers, ',', '"', '');
         foreach ($rows as $row) {
-            fputcsv($out, array_map([AuditService::class, 'sanitizeCsvField'], $row));
+            fputcsv($out, array_map([AuditService::class, 'sanitizeCsvField'], $row), ',', '"', '');
         }
         fclose($out);
     }
