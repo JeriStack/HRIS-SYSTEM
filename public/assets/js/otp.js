@@ -12,8 +12,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const otpBoxesGroup = document.getElementById("otpBoxesGroup");
   const otpDigits = document.querySelectorAll(".otp-box-digit");
   const otpHidden = document.getElementById("otpFullValue");
-  const otpAutofillRow = document.getElementById("otpAutofillRow");
-  const otpAutofillBtn = document.getElementById("otpAutofillBtn");
   const verifyForm = document.getElementById("otpVerifyForm");
   const verifySubmitBtn = document.getElementById("verifySubmitBtn");
   const resendForm = document.getElementById("resendForm");
@@ -157,10 +155,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (isSubmitting) return;
     isSubmitting = true;
     stopWebOtpListener();
-
-    if (otpAutofillBtn) {
-      otpAutofillBtn.disabled = true;
-    }
 
     if (verifySubmitBtn) {
       verifySubmitBtn.disabled = true;
@@ -362,48 +356,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!digits) return;
       event.preventDefault();
       applyOtpSequence(digits, 0, { autofilled: true, autoSubmit: true });
-    });
-  }
-
-  // Progressive Clipboard "Autofill from Clipboard" button
-  const hasClipboardReadSupport = Boolean(
-    navigator.clipboard && typeof navigator.clipboard.readText === "function"
-  );
-  if (otpAutofillRow && otpAutofillBtn && hasClipboardReadSupport) {
-    otpAutofillRow.hidden = false;
-
-    otpAutofillBtn.addEventListener("click", async () => {
-      if (isSubmitting) return;
-
-      try {
-        const clipboardText = await navigator.clipboard.readText();
-        const digits = extractOtpDigits(clipboardText);
-
-        if (!digits) {
-          showClientError(
-            "No verification code found",
-            "Copy the 6-digit code from your email to your clipboard first, then try Autofill again."
-          );
-          otpDigits[0]?.focus();
-          return;
-        }
-
-        if (digits.length < otpDigits.length) {
-          applyOtpSequence(digits, 0, { autofilled: true, autoSubmit: false });
-          announceToScreenReader(
-            `Entered ${digits.length} digits from clipboard. Please complete the remaining digits.`
-          );
-          return;
-        }
-
-        applyOtpSequence(digits, 0, { autofilled: true, autoSubmit: true });
-      } catch {
-        showClientError(
-          "Clipboard access blocked",
-          "Allow clipboard permission or press Ctrl+V (Cmd+V on Mac) inside the code boxes to paste your OTP."
-        );
-        otpDigits[0]?.focus();
-      }
     });
   }
 

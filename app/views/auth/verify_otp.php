@@ -319,21 +319,6 @@ if ($hasServerError) {
                         <!-- Hidden Canonical Field Submitted to POST /verify-otp -->
                         <input type="hidden" name="otp" id="otpFullValue" value="">
 
-                        <!-- Clipboard Autofill Action (Revealed via JS when Clipboard API is supported) -->
-                        <div class="otp-autofill-row" id="otpAutofillRow" hidden>
-                            <button type="button"
-                                id="otpAutofillBtn"
-                                class="btn-autofill-otp"
-                                title="Autofill 6-digit verification code from clipboard">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-                                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                                    <path d="m9 14 2 2 4-4" />
-                                </svg>
-                                <span>Autofill from Clipboard</span>
-                            </button>
-                        </div>
-
                         <!-- Expiry and Attempts Info -->
                         <div class="otp-expiry-meta" id="otpExpiryMeta">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
