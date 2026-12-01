@@ -30,25 +30,30 @@ $escalationPolicySummary = (string)($escalationPolicySummary ?? '');
     </ul>
 </section>
 
-<section class="card" aria-labelledby="handlerRosterHeading">
+<?php $dt = $dt ?? []; ?>
+<section class="card" data-server-datatable="hr-support-handlers" aria-labelledby="handlerRosterHeading">
     <div class="card-header">
         <h2 id="handlerRosterHeading" class="card-title">HR &amp; Administrator Handler Roster</h2>
-        <span class="badge badge-neutral tabular-nums"><?= count($roster) ?> accounts</span>
+        <span class="badge badge-neutral tabular-nums"><?= (int)($dt['total'] ?? count($roster)) ?> accounts</span>
     </div>
+    <?php $dtSearchPlaceholder = 'Search handler name, username, role, or department...'; require __DIR__ . '/../../partials/datatable_toolbar.php'; ?>
     <div class="support-table-region">
         <table class="table table-hover support-responsive-table">
             <caption class="support-table-caption">HR and Administrator users with confidential complaint handling clearance status</caption>
             <thead>
                 <tr>
-                    <th scope="col">Account</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">Department</th>
-                    <th scope="col">Clearance Status</th>
+                    <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'account') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'account', 'Account') ?></th>
+                    <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'role') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'role', 'Role') ?></th>
+                    <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'department') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'department', 'Department') ?></th>
+                    <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'clearance') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'clearance', 'Clearance Status') ?></th>
                     <th scope="col">Notes &amp; Granted By</th>
                     <th scope="col" class="text-right">Action</th>
                 </tr>
             </thead>
             <tbody>
+                <?php if (empty($roster)): ?>
+                    <tr><td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">No matching handler accounts found.</td></tr>
+                <?php endif; ?>
                 <?php foreach ($roster as $row):
                     $uid = (int)$row['user_id'];
                     $isActiveAccount = ($row['account_status'] ?? '') === 'Active';
@@ -114,4 +119,5 @@ $escalationPolicySummary = (string)($escalationPolicySummary ?? '');
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'accounts'; require __DIR__ . '/../../partials/datatable_pagination.php'; ?>
 </section>

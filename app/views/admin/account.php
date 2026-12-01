@@ -47,7 +47,7 @@
                 <div class="form-group" style="margin-bottom: 1.25rem;">
                     <label for="current_password" style="display: block; font-weight: 600; font-size: 0.875rem; margin-bottom: 0.35rem; color: var(--color-text-main);">Current Password</label>
                     <input type="password" id="current_password" name="current_password" class="form-control" autocomplete="current-password">
-                    <small style="color: var(--color-text-muted); font-size: 0.75rem;">Leave empty if you do not wish to change your password.</small>
+                    <small style="color: var(--color-text-muted); font-size: 0.75rem;">Required whenever updating your 2FA email address or changing your password.</small>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 1.25rem;">

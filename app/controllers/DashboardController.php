@@ -9,6 +9,7 @@ namespace App\Controllers;
 
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use PDO;
 
@@ -544,14 +545,39 @@ class DashboardController extends Controller
             error_log('[DashboardController::employeeProfile] Employment history query skipped: ' . $e->getMessage());
         }
 
-        $correctionRequests = [];
+        $allCorrectionRequests = [];
         try {
             if ($empIdInt > 0) {
-                $correctionRequests = (new \App\Models\ProfileCorrectionRequest($this->pdo))->getByEmployee($empIdInt);
+                $allCorrectionRequests = (new \App\Models\ProfileCorrectionRequest($this->pdo))->getByEmployee($empIdInt);
             }
         } catch (\Throwable $e) {
             error_log('[DashboardController::employeeProfile] Correction requests query skipped: ' . $e->getMessage());
         }
+
+        $corrState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'emp-profile-corrections',
+            'base_url'         => '/employee/profile',
+            'fragment'         => 'correction-requests',
+            'page_param'       => 'corr_page',
+            'per_page_param'   => 'corr_per_page',
+            'search_param'     => 'corr_q',
+            'sort_param'       => 'corr_sort',
+            'dir_param'        => 'corr_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'field'      => 'field_label',
+                'status'     => 'status',
+                'created_at' => 'created_at',
+            ],
+        ]);
+        $correctionsDt = ServerDataTable::paginateArray(
+            $allCorrectionRequests,
+            $corrState,
+            ['field_label', 'field_name', 'current_display', 'requested_display', 'reason', 'status', 'decision_reason']
+        );
+        $correctionRequests = $correctionsDt['rows'];
 
         $departments = [];
         $positions = [];
@@ -598,6 +624,7 @@ class DashboardController extends Controller
             'emergencyContacts'       => $emergencyContacts,
             'employmentHistory'       => $employmentHistory,
             'correctionRequests'      => $correctionRequests,
+            'correctionsDt'           => $correctionsDt,
             'allowedCorrectionFields' => \App\Models\ProfileCorrectionRequest::getAllowedFields(),
             'departments'             => $departments,
             'positions'               => $positions,
@@ -763,7 +790,78 @@ class DashboardController extends Controller
         $unpaidSummary = $leaveModel->getUnpaidLeaveSummaryByEmployee($myEmpId, $year);
 
         $ledgerService = new \App\Services\LeaveLedgerService($this->pdo);
-        $ledgerTransactions = $ledgerService->getHistoryByEmployee($myEmpId, $year, true, 50);
+        $allLedgerTransactions = $ledgerService->getHistoryByEmployee($myEmpId, $year, true, 500);
+
+        $ledgerState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'emp-balance-ledger',
+            'base_url'         => '/employee/leave-balances',
+            'fragment'         => 'balance-activity',
+            'page_param'       => 'ledger_page',
+            'per_page_param'   => 'ledger_per_page',
+            'search_param'     => 'ledger_q',
+            'sort_param'       => 'ledger_sort',
+            'dir_param'        => 'ledger_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at'       => 'created_at',
+                'leave_name'       => 'leave_name',
+                'transaction_type' => 'transaction_type',
+                'days_delta'       => 'days_delta',
+            ],
+            'preserve_params'  => [
+                'year'            => $year,
+                'policy_page'     => $_GET['policy_page'] ?? null,
+                'policy_per_page' => $_GET['policy_per_page'] ?? null,
+                'policy_q'        => $_GET['policy_q'] ?? null,
+                'policy_sort'     => $_GET['policy_sort'] ?? null,
+                'policy_dir'      => $_GET['policy_dir'] ?? null,
+            ],
+        ]);
+        $ledgerDt = ServerDataTable::paginateArray(
+            $allLedgerTransactions,
+            $ledgerState,
+            ['leave_name', 'transaction_type', 'remarks', 'conversion_reference', 'created_at']
+        );
+        $ledgerTransactions = $ledgerDt['rows'];
+        $ledgerLatestTimestamp = !empty($allLedgerTransactions[0]['created_at']) ? (string)$allLedgerTransactions[0]['created_at'] : null;
+        $ledgerHasAny = !empty($allLedgerTransactions);
+        $ledgerExpanded = isset($_GET['ledger_page']) || isset($_GET['ledger_per_page']) || isset($_GET['ledger_q']) || isset($_GET['ledger_sort']);
+
+        $policyState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'emp-policy-reference',
+            'base_url'         => '/employee/leave-balances',
+            'fragment'         => 'policy-reference',
+            'page_param'       => 'policy_page',
+            'per_page_param'   => 'policy_per_page',
+            'search_param'     => 'policy_q',
+            'sort_param'       => 'policy_sort',
+            'dir_param'        => 'policy_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'leave_name',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'leave_name'         => 'leave_name',
+                'classification'     => 'classification',
+                'entitlement_model'  => 'entitlement_model',
+                'default_days'       => 'default_days',
+                'min_service_months' => 'min_service_months',
+            ],
+            'preserve_params'  => [
+                'year'            => $year,
+                'ledger_page'     => $_GET['ledger_page'] ?? null,
+                'ledger_per_page' => $_GET['ledger_per_page'] ?? null,
+                'ledger_q'        => $_GET['ledger_q'] ?? null,
+                'ledger_sort'     => $_GET['ledger_sort'] ?? null,
+                'ledger_dir'      => $_GET['ledger_dir'] ?? null,
+            ],
+        ]);
+        $policyDt = ServerDataTable::paginateArray(
+            $allTypePolicies,
+            $policyState,
+            ['leave_name', 'leave_code', 'classification', 'entitlement_model', 'legal_reference', 'description']
+        );
 
         $pendingRequestsAll = $leaveModel->getAllRequests('Pending', $myEmpId, 50);
         $pendingRequestsPreview = array_slice($pendingRequestsAll, 0, 3);
@@ -784,9 +882,14 @@ class DashboardController extends Controller
                 'qualifications'         => $qualifications,
                 'unpaidSummary'          => $unpaidSummary,
                 'ledgerTransactions'     => $ledgerTransactions,
+                'ledgerDt'               => $ledgerDt,
+                'ledgerLatestTimestamp'  => $ledgerLatestTimestamp,
+                'ledgerHasAny'           => $ledgerHasAny,
+                'ledgerExpanded'         => $ledgerExpanded,
                 'pendingRequestsPreview' => $pendingRequestsPreview,
                 'pendingRequestsTotal'   => count($pendingRequestsAll),
-                'allTypePolicies'        => $allTypePolicies,
+                'allTypePolicies'        => $policyDt['rows'],
+                'policyDt'               => $policyDt,
                 'overviewMetrics'        => [
                     'allocated_paid' => $totalAllocatedPaid,
                     'used_paid'      => $totalUsedPaid,
@@ -805,7 +908,7 @@ class DashboardController extends Controller
             'balances'           => $this->filterVisibleEmployeeBalances($employee, $balances, $year, date('Y-m-d')),
             'unpaid_summary'     => $unpaidSummary,
             'event_entitlements' => $eventEntitlements,
-            'ledger'             => $ledgerTransactions,
+            'ledger'             => $allLedgerTransactions,
         ]);
     }
 
@@ -892,17 +995,40 @@ class DashboardController extends Controller
         }
 
         $leaveModel = $this->getLeaveModel();
-        $requests = $leaveModel->getAllRequests(null, $myEmpId, 200);
+
+        // Allowlisted server-side status filter (e.g. ?status=Pending from dashboard KPI link)
+        $rawStatus = trim((string)($_GET['status'] ?? 'all'));
+        $allowedStatuses = ['all', 'Pending', 'Approved', 'Rejected', 'Cancelled'];
+        $initialStatus = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : 'all';
+        $statusFilter = $initialStatus === 'all' ? null : $initialStatus;
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'emp-leave-requests',
+            'base_url'         => '/employee/leave-requests',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'id'             => 'lr.id',
+                'leave_name'     => 'lt.leave_name',
+                'start_date'     => 'lr.start_date',
+                'number_of_days' => 'lr.number_of_days',
+                'created_at'     => 'lr.created_at',
+                'status'         => 'lr.status',
+            ],
+            'preserve_params'  => [
+                'status' => $statusFilter,
+            ],
+        ]);
+
+        $dt = $leaveModel->paginateRequests($statusFilter, $myEmpId, null, null, null, $dtState, true);
+        $requests = $dt['rows'];
+        $statusCounts = $leaveModel->countByStatusForEmployee($myEmpId);
 
         // Build chronological leave sequence using custom Linked List (Phase 11/13)
         $historyService = new \App\Services\LeaveHistorySequenceService();
         $historyChain = $myEmpId ? $historyService->buildEmployeeLeaveHistoryChain($myEmpId, 25) : new \App\Dsa\Structures\LinkedList();
         $historyArray = $historyService->getHistoryArray($historyChain);
-
-        // Allowlisted initial client filter (e.g. ?status=Pending from dashboard KPI link)
-        $rawStatus = trim((string)($_GET['status'] ?? 'all'));
-        $allowedStatuses = ['all', 'Pending', 'Approved', 'Rejected', 'Cancelled'];
-        $initialStatus = in_array($rawStatus, $allowedStatuses, true) ? $rawStatus : 'all';
 
         // Render full HTML view when requested by browser
         if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html') && !isset($_GET['format'])) {
@@ -910,6 +1036,8 @@ class DashboardController extends Controller
                 'pageTitle'     => 'My Leave Requests',
                 'user'          => $user,
                 'requests'      => $requests,
+                'dt'            => $dt,
+                'statusCounts'  => $statusCounts,
                 'historyArray'  => $historyArray,
                 'initialStatus' => $initialStatus,
             ], 'hr');
@@ -920,6 +1048,12 @@ class DashboardController extends Controller
             'status'      => 'success',
             'employee_no' => $user['employee_no'] ?? null,
             'requests'    => $requests,
+            'pagination'  => [
+                'total'       => $dt['total'],
+                'page'        => $dt['page'],
+                'per_page'    => $dt['per_page'],
+                'total_pages' => $dt['total_pages'],
+            ],
         ]);
     }
 }

@@ -128,6 +128,21 @@ final class NotificationPayload
             'message' => 'Urgent advisory %s requires your attention in Announcements.',
             'level'   => 'warning',
         ],
+        EventAuthorizer::SECURITY_DEVICE_ALERT => [
+            'title'   => 'Security alert',
+            'message' => 'A new sign-in or trusted device change was detected on your account. Review Account Security.',
+            'level'   => 'warning',
+        ],
+        EventAuthorizer::LEAVE_REMINDER => [
+            'title'   => 'Pending leave reminder',
+            'message' => 'Pending leave request %s is awaiting HR review.',
+            'level'   => 'warning',
+        ],
+        EventAuthorizer::REPORT_READY => [
+            'title'   => 'Report export ready',
+            'message' => 'Your requested workforce report export is ready.',
+            'level'   => 'success',
+        ],
     ];
 
     /**
@@ -211,10 +226,26 @@ final class NotificationPayload
         }
 
         if ($event === EventAuthorizer::PROFILE_UPDATED) {
-            if (strtolower($recipientRole) === 'hr') {
+            $normRole = strtolower($recipientRole);
+            if ($normRole === 'hr') {
                 return $entityId > 0 ? 'hr/employees/' . $entityId : 'hr/employees';
             }
+            if ($normRole === 'admin') {
+                return 'admin/dashboard';
+            }
             return 'employee/profile';
+        }
+
+        if ($event === EventAuthorizer::SECURITY_DEVICE_ALERT) {
+            return 'account/security';
+        }
+
+        if ($event === EventAuthorizer::REPORT_READY) {
+            return 'reports';
+        }
+
+        if ($event === EventAuthorizer::LEAVE_REMINDER) {
+            return $entityId > 0 ? 'leaves/' . $entityId : 'leaves?status=Pending';
         }
 
         if (
@@ -234,7 +265,8 @@ final class NotificationPayload
         }
 
         if (str_starts_with($event, 'announcement.')) {
-            $base = strtolower($recipientRole) === 'hr' ? 'hr/announcements' : 'employee/announcements';
+            $isStaff = in_array(strtolower($recipientRole), ['hr', 'admin'], true);
+            $base = $isStaff ? 'hr/announcements' : 'employee/announcements';
             return $entityId > 0 ? $base . '/' . $entityId : $base;
         }
 

@@ -195,7 +195,8 @@ class ProfileController extends ApiController
             $notification['link'] = \App\Realtime\NotificationPayload::linkFor(
                 $notification['event_type'] ?? null,
                 (int)($notification['entity_id'] ?? 0),
-                $role
+                $role,
+                !empty($notification['hr_support_ref']) ? (string)$notification['hr_support_ref'] : null
             );
         }
         unset($notification);
@@ -211,10 +212,7 @@ class ProfileController extends ApiController
         summary: "Mark notification as read",
         description: "Marks a specific notification item as read for the authenticated user.",
         tags: ["Account and Profile"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(
                 name: "id",
@@ -259,10 +257,7 @@ class ProfileController extends ApiController
         summary: "Mark all notifications as read",
         description: "Marks all pending unread notifications as read for the authenticated user.",
         tags: ["Account and Profile"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         responses: [
             new OA\Response(
                 response: 200,
@@ -284,5 +279,42 @@ class ProfileController extends ApiController
         $sessionUser = $this->requireAuth();
         $this->notificationModel->markAllAsRead((int)$sessionUser['id']);
         $this->success(null, 'All notifications marked as read.');
+    }
+
+    #[OA\Delete(
+        path: "/api/v1/notifications/{id}",
+        summary: "Delete a notification",
+        description: "Permanently deletes a single notification belonging to the authenticated user.",
+        tags: ["Account and Profile"],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
+        parameters: [
+            new OA\Parameter(
+                name: "id",
+                in: "path",
+                required: true,
+                description: "Unique notification ID",
+                schema: new OA\Schema(type: "integer")
+            )
+        ],
+        responses: [
+            new OA\Response(response: 200, description: "Notification deleted"),
+            new OA\Response(response: 401, description: "Unauthenticated request"),
+            new OA\Response(response: 403, description: "CSRF verification failed"),
+            new OA\Response(response: 404, description: "Notification not found")
+        ]
+    )]
+    public function deleteNotification(int $id): void
+    {
+        $sessionUser = $this->requireAuth();
+        $userId = (int)$sessionUser['id'];
+
+        if (!$this->notificationModel->deleteForUser($id, $userId)) {
+            $this->error('Notification not found.', 404);
+        }
+
+        $this->success([
+            'notification_id' => $id,
+            'unread_count'    => $this->notificationModel->getUnreadCount($userId),
+        ], 'Notification deleted.');
     }
 }

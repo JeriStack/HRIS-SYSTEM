@@ -15,6 +15,7 @@ use App\Services\SupportAttachmentService;
 use App\Services\SupportWorkflowService;
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use InvalidArgumentException;
 use PDO;
@@ -90,12 +91,40 @@ class HrSupportController extends Controller
         ];
 
         $stats = $this->tickets->getHrOverviewStats($viewerContext);
-        $inboxTickets = $this->tickets->findForHrInbox($viewerContext, $filters);
+        $allInboxTickets = $this->tickets->findForHrInbox($viewerContext, $filters);
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-support-inbox',
+            'base_url'         => '/hr/support',
+            'search_param'     => 'search',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'ticket_ref' => 'ticket_ref',
+                'employee'   => static fn (array $r): string => trim((string)($r['first_name'] ?? $r['requester_name'] ?? '') . ' ' . (string)($r['last_name'] ?? '')),
+                'category'   => 'category',
+                'subject'    => 'subject',
+                'created_at' => 'created_at',
+                'priority'   => 'priority',
+                'status'     => 'status',
+            ],
+            'preserve_params'  => [
+                'category' => $filters['category'],
+                'status'   => $filters['status'],
+                'priority' => $filters['priority'],
+                'scope'    => $filters['scope'],
+            ],
+        ]);
+        $dt = ServerDataTable::paginateArray($allInboxTickets, array_merge($dtState, ['search' => '']));
+        $dt['search'] = $dtState['search'];
+        $inboxTickets = $dt['rows'];
 
         $this->view('hr.support.index', [
             'pageTitle'             => 'HR Support Inbox',
             'stats'                 => $stats,
             'tickets'               => $inboxTickets,
+            'dt'                    => $dt,
             'filters'               => $filters,
             'canHandleConfidential' => !empty($viewerContext['can_handle_confidential']),
             'canManageHandlers'     => $this->access->hasCapability($user, 'support.manage_handlers', $this->pdo),
@@ -307,11 +336,30 @@ class HrSupportController extends Controller
             return;
         }
 
-        $roster = $this->handlers->getHandlerRosterWithStatus();
+        $allRoster = $this->handlers->getHandlerRosterWithStatus();
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-support-handlers',
+            'base_url'         => '/hr/support/handlers',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'account',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'account'    => static fn (array $r): string => trim((string)($r['first_name'] ?? '') . ' ' . (string)($r['last_name'] ?? '')) ?: (string)($r['username'] ?? ''),
+                'role'       => 'role',
+                'department' => 'department_name',
+                'clearance'  => static fn (array $r): int => (!empty($r['is_designated_active']) && !empty($r['can_handle_confidential'])) ? 1 : 0,
+            ],
+        ]);
+        $dt = ServerDataTable::paginateArray(
+            $allRoster,
+            $dtState,
+            ['username', 'first_name', 'last_name', 'employee_no', 'role', 'department_name', 'designation_notes']
+        );
 
         $this->view('hr.support.handlers', [
             'pageTitle'               => 'Confidential Complaint Handler Governance',
-            'roster'                  => $roster,
+            'roster'                  => $dt['rows'],
+            'dt'                      => $dt,
             'escalationPolicySummary' => (string)config('support.escalation_policy_summary', ''),
         ], 'hr');
     }

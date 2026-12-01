@@ -32,9 +32,15 @@ try {
     $stmtOtp->execute();
     $cleanedOtp = $stmtOtp->rowCount();
 
-    // 2. Delete expired Realtime Tickets older than 10 minutes (tickets expire in 30-60s)
-    $stmtTicket = $db->prepare("DELETE FROM realtime_tickets WHERE expires_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)");
-    $stmtTicket->execute();
+    // 2. Purge stale Realtime Tickets only AFTER the full session retention window
+    //    (matches App\Realtime\Server::purgeStaleTickets: max(86400, session_lifetime * 2)).
+    //    Deleting tickets after 10 minutes would cause RealtimeHub::revalidate() to mark
+    //    active WebSocket sessions as revoked (4003) because session_ref rows disappear.
+    $sessionLifetime = (int)config('config.session_lifetime', 1800);
+    $ticketRetentionSeconds = max(86400, $sessionLifetime * 2);
+    $ticketCutoff = date('Y-m-d H:i:s', time() - $ticketRetentionSeconds);
+    $stmtTicket = $db->prepare("DELETE FROM realtime_tickets WHERE expires_at < :cutoff");
+    $stmtTicket->execute([':cutoff' => $ticketCutoff]);
     $cleanedTickets = $stmtTicket->rowCount();
 
     // 3. Clean stale session files from session_save_path if writable directory

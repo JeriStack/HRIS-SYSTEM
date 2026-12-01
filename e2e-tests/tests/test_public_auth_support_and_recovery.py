@@ -246,37 +246,7 @@ def _get_activity_highwater() -> int:
 
 
 def _create_temp_employee_user() -> Optional[Dict[str, Any]]:
-    suffix = uuid.uuid4().hex[:8]
-    email = f"pub.rec.{suffix}@company.test"
-    username = f"pub_rec_{suffix}"
-    conn = AuthHelper.get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "SELECT password FROM users WHERE email = %s LIMIT 1",
-                (settings.EMP_EMAIL,),
-            )
-            seed_row = cursor.fetchone()
-            if not seed_row:
-                return None
-            password_hash = seed_row[0] if isinstance(seed_row, tuple) else seed_row["password"]
-            cursor.execute(
-                """
-                INSERT INTO users (username, email, password, role, status, created_at)
-                VALUES (%s, %s, %s, 'employee', 'Active', NOW())
-                """,
-                (username, email, password_hash),
-            )
-            user_id = cursor.lastrowid
-        conn.commit()
-        return {
-            "id": int(user_id),
-            "email": email,
-            "username": username,
-            "password": settings.EMP_PASSWORD,
-        }
-    finally:
-        conn.close()
+    return AuthHelper.create_temp_employee_user(prefix="pub.rec")
 
 
 def _cleanup_test_state(
@@ -476,7 +446,7 @@ class TestPublicPasswordRecoveryEndToEnd:
             # 1. Authenticate normally and register browser as Trusted Device
             login_page = LoginPage(driver).open()
             login_page.login(email, old_password, role="employee")
-            WebDriverWait(driver, 10).until(EC.url_contains("/verify-otp"))
+            AuthHelper.wait_for_otp_redirect_or_raise(login_page, email, timeout=10)
 
             otp_detail_1, mail_id_1 = _wait_for_mail_matching(email, "Your Sign-In Verification Code", seen_mail_ids)
             seen_mail_ids.add(mail_id_1)

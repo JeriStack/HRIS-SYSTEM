@@ -8,6 +8,7 @@
 namespace App\Models;
 
 use Core\Model;
+use Core\ServerDataTable;
 use PDO;
 
 class Department extends Model
@@ -36,6 +37,52 @@ class Department extends Model
         ";
 
         return $this->fetchAll($sql);
+    }
+
+    /**
+     * Server-side paginated, searchable, and sortable departments listing.
+     *
+     * @param array<string, mixed> $dtState
+     * @return array<string, mixed>
+     */
+    public function paginate(array $dtState): array
+    {
+        $params = [];
+        $whereClause = '';
+        $search = trim((string)($dtState['search'] ?? ''));
+
+        if ($search !== '') {
+            $term = '%' . $search . '%';
+            $whereClause = "WHERE (d.department_name LIKE :s1 OR COALESCE(d.description, '') LIKE :s2)";
+            $params['s1'] = $term;
+            $params['s2'] = $term;
+        }
+
+        $countSql = "SELECT COUNT(d.id) FROM departments d {$whereClause}";
+        $dataSql = "
+            SELECT
+                d.id,
+                d.department_name,
+                d.description,
+                d.created_at,
+                COUNT(DISTINCT p.id) AS position_count,
+                COUNT(DISTINCT CASE WHEN e.employment_status = 'Active' THEN e.id ELSE NULL END) AS active_employee_count,
+                COUNT(DISTINCT e.id) AS total_employee_count
+            FROM departments d
+            LEFT JOIN positions p ON d.id = p.department_id
+            LEFT JOIN employees e ON d.id = e.department_id
+            {$whereClause}
+            GROUP BY d.id
+        ";
+
+        return ServerDataTable::paginateSql(
+            $this->db,
+            $countSql,
+            $dataSql,
+            $params,
+            $dtState,
+            'd.department_name ASC'
+        );
     }
 
     /**
@@ -157,5 +204,16 @@ class Department extends Model
             'positions' => $posCount,
             'employees' => $empCount,
         ];
+    }
+
+    /**
+     * Delete a department record by ID.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public function delete(int $id): bool
+    {
+        return $this->execute("DELETE FROM departments WHERE id = :id", ['id' => $id]);
     }
 }

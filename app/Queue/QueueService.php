@@ -309,9 +309,14 @@ class QueueService
 
         $stmt = $this->pdo->prepare("
             UPDATE queue_jobs
-            SET status = 'pending',
+            SET status = CASE WHEN attempts + 1 >= max_attempts THEN 'failed' ELSE 'pending' END,
+                attempts = attempts + 1,
                 reserved_at = NULL,
-                reserved_by = NULL
+                reserved_by = NULL,
+                last_error = CASE
+                    WHEN attempts + 1 >= max_attempts THEN 'Worker claim lease expired repeatedly; max attempts reached'
+                    ELSE 'Worker claim lease expired; requeued for retry'
+                END
             WHERE queue = :queue
               AND status = 'reserved'
               AND reserved_at <= DATE_SUB(NOW(), INTERVAL :lease SECOND)

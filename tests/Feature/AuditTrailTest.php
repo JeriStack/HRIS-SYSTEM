@@ -156,4 +156,125 @@ class AuditTrailTest extends TestCase
         $this->assertStringNotContainsString('/activity-logs/edit', $indexContent);
         $this->assertStringNotContainsString('/activity-logs/update', $indexContent);
     }
+
+    public function test_csv_export_runs_without_php85_deprecation_and_supports_diffs_and_redaction(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT,
+                email TEXT,
+                role TEXT,
+                employee_id INTEGER
+            );
+            CREATE TABLE employees (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT,
+                last_name TEXT,
+                employee_no TEXT
+            );
+            CREATE TABLE activity_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT,
+                user_id INTEGER,
+                actor_role TEXT,
+                action TEXT,
+                category TEXT,
+                description TEXT,
+                entity_type TEXT,
+                entity_id TEXT,
+                old_values TEXT,
+                new_values TEXT,
+                status TEXT,
+                ip_address TEXT,
+                user_agent TEXT,
+                request_id TEXT,
+                created_at TEXT
+            );
+        ');
+
+        $pdo->exec("INSERT INTO employees (id, first_name, last_name, employee_no) VALUES (1, 'Elena', 'Reyes', 'EMP-001')");
+        $pdo->exec("INSERT INTO users (id, username, email, role, employee_id) VALUES (10, 'hr.elena', 'elena@nexora.local', 'hr', 1)");
+        $pdo->prepare("
+            INSERT INTO activity_logs (
+                event_id, user_id, actor_role, action, category, description,
+                entity_type, entity_id, old_values, new_values, status,
+                ip_address, user_agent, request_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ")->execute([
+            'evt_test_001',
+            10,
+            'hr',
+            'EMPLOYEE_UPDATED',
+            'employee',
+            '=HYPERLINK("http://evil") updated profile',
+            'Employee',
+            '1',
+            json_encode(['password' => 'leaked', 'status' => 'Inactive']),
+            json_encode(['token' => 'secret-tok', 'status' => 'Active']),
+            'SUCCESS',
+            '127.0.0.1',
+            'PHPUnit/TestAgent',
+            'req_test_001',
+            '2026-12-01 10:00:00',
+        ]);
+
+        // Inject SQLite PDO into AuditService instance via reflection, restoring afterwards
+        $ref = new \ReflectionClass(AuditService::class);
+        $instProp = $ref->getProperty('instance');
+        $prevInstance = $instProp->getValue();
+        $instProp->setValue(null, null);
+
+        $deprecations = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$deprecations): bool {
+            if (($errno & (E_DEPRECATED | E_USER_DEPRECATED | E_WARNING)) !== 0) {
+                $deprecations[] = $errstr;
+            }
+            return true;
+        });
+
+        try {
+            $service = AuditService::getInstance($pdo);
+            $csv = $service->exportCsv([], 'a.id DESC', [
+                'include_diffs' => true,
+                'record_audit'  => false,
+            ]);
+        } finally {
+            restore_error_handler();
+            $instProp->setValue(null, $prevInstance);
+        }
+
+        $this->assertSame([], $deprecations, 'CSV export must emit zero PHP 8.4/8.5 fputcsv deprecations or warnings.');
+
+        // Parse exported CSV strictly with RFC 4180 escape=''
+        $stream = fopen('php://temp', 'r+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, $csv);
+        rewind($stream);
+
+        $header = fgetcsv($stream, 0, ',', '"', '');
+        $row = fgetcsv($stream, 0, ',', '"', '');
+        fclose($stream);
+
+        $this->assertIsArray($header);
+        $this->assertIsArray($row);
+        $this->assertContains('Actor Email', $header);
+        $this->assertContains('Employee No', $header);
+        $this->assertContains('User Agent', $header);
+        $this->assertContains('Old Values (JSON)', $header);
+        $this->assertContains('New Values (JSON)', $header);
+
+        $mapped = array_combine($header, $row);
+        $this->assertIsArray($mapped);
+        $this->assertSame('Elena Reyes', $mapped['Actor Name']);
+        $this->assertSame('elena@nexora.local', $mapped['Actor Email']);
+        $this->assertSame('EMP-001', $mapped['Employee No']);
+        $this->assertSame("'=HYPERLINK(\"http://evil\") updated profile", $mapped['Description']);
+        $this->assertStringContainsString('[REDACTED]', (string)$mapped['Old Values (JSON)']);
+        $this->assertStringNotContainsString('leaked', (string)$mapped['Old Values (JSON)']);
+        $this->assertStringContainsString('[REDACTED]', (string)$mapped['New Values (JSON)']);
+        $this->assertStringNotContainsString('secret-tok', (string)$mapped['New Values (JSON)']);
+    }
 }

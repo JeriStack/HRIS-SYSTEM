@@ -1,17 +1,22 @@
 <?php
 /**
  * Notifications & Alerts View
- * Clean, filterable notification inbox with semantic SVG icons and read-state management.
+ * Server-side paginated and searchable notification inbox with read-state management.
  */
-$notifications = $notifications ?? [];
+use Core\ServerDataTable;
 
-$unreadNotifications = 0;
-foreach ($notifications as $n) {
-    if (empty($n['is_read'])) {
-        $unreadNotifications++;
-    }
-}
-$readNotifications = count($notifications) - $unreadNotifications;
+$notifications = $notifications ?? [];
+$dt = $dt ?? [];
+$activeState = (string)($activeState ?? 'all');
+$notifCounts = $notifCounts ?? [
+    'all'    => count($notifications),
+    'unread' => (int)($unreadCount ?? 0),
+    'read'   => max(0, count($notifications) - (int)($unreadCount ?? 0)),
+];
+$unreadNotifications = (int)($notifCounts['unread'] ?? 0);
+$readNotifications = (int)($notifCounts['read'] ?? 0);
+$allNotificationsCount = (int)($notifCounts['all'] ?? 0);
+$searchVal = (string)($dt['search'] ?? '');
 ?>
 
 <div class="page-header">
@@ -37,39 +42,52 @@ $readNotifications = count($notifications) - $unreadNotifications;
     <?php endif; ?>
 </div>
 
-<div class="card">
-    <?php if (!empty($notifications)) : ?>
-        <!-- Filter & Search Bar -->
+<div class="card" data-server-datatable="user-notifications">
+    <?php if ($allNotificationsCount > 0) : ?>
+        <!-- Server-Side Filter & Search Bar -->
         <div class="emp-filter-toolbar">
-            <div class="emp-filter-pills" role="tablist" aria-label="Filter notifications">
-                <button type="button" class="emp-filter-pill active" data-notif-filter="all" role="tab" aria-selected="true">
-                    <span>All</span>
-                    <span class="emp-filter-count"><?= count($notifications) ?></span>
-                </button>
-                <button type="button" class="emp-filter-pill" data-notif-filter="unread" role="tab" aria-selected="false">
-                    <span>Unread</span>
-                    <span class="emp-filter-count"><?= $unreadNotifications ?></span>
-                </button>
-                <button type="button" class="emp-filter-pill" data-notif-filter="read" role="tab" aria-selected="false">
-                    <span>Read</span>
-                    <span class="emp-filter-count"><?= $readNotifications ?></span>
-                </button>
+            <div class="emp-filter-pills" role="navigation" aria-label="Filter notifications">
+                <?php foreach (['all' => ['All', $allNotificationsCount], 'unread' => ['Unread', $unreadNotifications], 'read' => ['Read', $readNotifications]] as $stKey => [$stLabel, $stCount]):
+                    $isActiveState = ($activeState === $stKey);
+                    $stateUrl = ServerDataTable::buildUrl($dt, [
+                        'state' => $stKey === 'all' ? null : $stKey,
+                        'page'  => 1,
+                    ]);
+                ?>
+                    <a href="<?= e($stateUrl) ?>" class="emp-filter-pill<?= $isActiveState ? ' active' : '' ?>" data-notif-filter="<?= e($stKey) ?>" data-dt-link<?= $isActiveState ? ' aria-current="page"' : '' ?>>
+                        <span><?= e($stLabel) ?></span>
+                        <span class="emp-filter-count"><?= (int)$stCount ?></span>
+                    </a>
+                <?php endforeach; ?>
             </div>
 
-            <div class="emp-search-box">
+            <form method="GET" action="<?= url('/notifications') ?>" class="emp-search-box" data-dt-form style="display: flex; align-items: center; gap: 0.4rem;">
+                <?php if ($activeState !== 'all'): ?>
+                    <input type="hidden" name="state" value="<?= e($activeState) ?>">
+                <?php endif; ?>
+                <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                    <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+                <?php endif; ?>
                 <span class="emp-search-icon"><?= icon('search', 15) ?></span>
                 <input
                     type="search"
                     id="notificationSearch"
+                    name="q"
+                    value="<?= e($searchVal) ?>"
                     class="form-control"
                     placeholder="Search notifications..."
                     aria-label="Search notifications"
+                    data-dt-search
                 >
-            </div>
+                <?php if ($searchVal !== ''): ?>
+                    <a href="<?= e(ServerDataTable::buildUrl($dt, ['q' => null, 'page' => 1])) ?>" class="btn btn-secondary btn-sm" data-dt-link>Clear</a>
+                <?php endif; ?>
+            </form>
         </div>
 
         <div class="card-body p-0">
-            <div class="emp-notif-list" id="notificationListContainer">
+            <?php if (!empty($notifications)) : ?>
+                <div class="emp-notif-list" id="notificationListContainer">
                 <?php foreach ($notifications as $n) :
                     $isUnread = empty($n['is_read']);
                     $type = strtolower($n['type'] ?? 'info');
@@ -127,14 +145,16 @@ $readNotifications = count($notifications) - $unreadNotifications;
                             </form>
                         </div>                    </div>
                 <?php endforeach; ?>
-            </div>
-
-            <!-- Filtered Empty State -->
-            <div id="notifFilterEmptyState" class="empty-state" style="display: none;">
-                <div class="empty-state-icon"><?= icon('bell-off', 32) ?></div>
-                <h3 class="empty-state-title">No Matching Notifications</h3>
-                <p class="empty-state-desc">No notifications match your current filter or search criteria.</p>
-            </div>
+                </div>
+                <?php $dtLabel = 'notifications'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+            <?php else : ?>
+                <div id="notifFilterEmptyState" class="empty-state">
+                    <div class="empty-state-icon"><?= icon('bell-off', 32) ?></div>
+                    <h3 class="empty-state-title">No Matching Notifications</h3>
+                    <p class="empty-state-desc">No notifications match your current filter or search criteria.</p>
+                    <a href="<?= url('/notifications') ?>" class="btn btn-secondary btn-sm" data-dt-link>Clear Filters</a>
+                </div>
+            <?php endif; ?>
         </div>
     <?php else : ?>
         <div class="card-body">
@@ -149,75 +169,28 @@ $readNotifications = count($notifications) - $unreadNotifications;
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const filterButtons = document.querySelectorAll('[data-notif-filter]');
-    const searchInput = document.getElementById('notificationSearch');
-    const container = document.getElementById('notificationListContainer');
-    const emptyState = document.getElementById('notifFilterEmptyState');
-    let currentFilter = 'all';
-
-    function applyNotifFilter() {
-        if (!container) return;
-        const items = container.querySelectorAll('.emp-notif-item');
-        const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
-        let visibleCount = 0;
-
-        items.forEach(function (item) {
-            const state = item.getAttribute('data-read-state') || 'read';
-            const matchesState = (currentFilter === 'all') || (state === currentFilter);
-            const matchesQuery = !query || item.textContent.toLowerCase().includes(query);
-
-            if (matchesState && matchesQuery) {
-                item.style.display = '';
-                visibleCount++;
-            } else {
-                item.style.display = 'none';
-            }
-        });
-
-        if (emptyState) {
-            emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
-        }
-    }
-
-    filterButtons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            filterButtons.forEach(function (b) {
-                b.classList.remove('active');
-                b.setAttribute('aria-selected', 'false');
-            });
-            btn.classList.add('active');
-            btn.setAttribute('aria-selected', 'true');
-            currentFilter = btn.getAttribute('data-notif-filter') || 'all';
-            applyNotifFilter();
-        });
-    });
-
-    if (searchInput) {
-        searchInput.addEventListener('input', applyNotifFilter);
-    }
-
-    // Opening a notification marks it read (keepalive lets the request finish during navigation).
+    // Event-delegated handlers so mark-read and delete-confirm survive server-side PJAX swaps.
     const csrfToken = <?= json_encode(csrf_token()) ?>;
     const readBaseUrl = <?= json_encode(url('/notifications')) ?>;
-    document.querySelectorAll('a[data-notif-open]').forEach(function (link) {
-        link.addEventListener('click', function () {
-            if (link.getAttribute('data-notif-unread') !== '1' || typeof window.fetch !== 'function') {
-                return;
-            }
-            fetch(readBaseUrl + '/' + link.getAttribute('data-notif-open') + '/read', {
-                method: 'POST',
-                credentials: 'same-origin',
-                keepalive: true,
-                headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrfToken }
-            });
+    document.addEventListener('click', function (ev) {
+        const link = ev.target.closest('a[data-notif-open]');
+        if (!link) return;
+        if (link.getAttribute('data-notif-unread') !== '1' || typeof window.fetch !== 'function') {
+            return;
+        }
+        fetch(readBaseUrl + '/' + link.getAttribute('data-notif-open') + '/read', {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrfToken }
         });
     });
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-        form.addEventListener('submit', function (ev) {
-            if (!window.confirm(form.getAttribute('data-confirm'))) {
-                ev.preventDefault();
-            }
-        });
+    document.addEventListener('submit', function (ev) {
+        const form = ev.target.closest('form[data-confirm]');
+        if (!form) return;
+        if (!window.confirm(form.getAttribute('data-confirm'))) {
+            ev.preventDefault();
+        }
     });
 });
 </script>

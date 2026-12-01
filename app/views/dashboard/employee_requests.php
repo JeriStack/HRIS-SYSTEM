@@ -1,23 +1,21 @@
 <?php
 /**
  * Employee Self-Service: My Leave Requests
- * Filterable table of leave applications with status badges, details view, and safe cancellation modal.
+ * Server-side searchable, sortable, and paginated table of leave applications.
  */
-$requests = $requests ?? $leaveRequests ?? [];
+use Core\ServerDataTable;
 
-$counts = [
+$requests = $requests ?? $leaveRequests ?? [];
+$dt = $dt ?? [];
+$activeStatus = (string)($initialStatus ?? 'all');
+$counts = $statusCounts ?? [
     'all'       => count($requests),
     'Pending'   => 0,
     'Approved'  => 0,
     'Rejected'  => 0,
     'Cancelled' => 0,
 ];
-foreach ($requests as $r) {
-    $st = $r['status'] ?? 'Pending';
-    if (isset($counts[$st])) {
-        $counts[$st]++;
-    }
-}
+$searchVal = (string)($dt['search'] ?? '');
 ?>
 
 <!-- Page Header -->
@@ -39,42 +37,50 @@ foreach ($requests as $r) {
 </div>
 
 <!-- Requests Table Card -->
-<div class="card">
-    <!-- Filter & Search Toolbar -->
+<div class="card" data-server-datatable="emp-leave-requests">
+    <!-- Filter & Search Toolbar (Server-Side) -->
     <div class="emp-filter-toolbar">
-        <div class="emp-filter-pills" role="tablist" aria-label="Filter leave requests by status">
-            <button type="button" class="emp-filter-pill active" data-status-filter="all" role="tab" aria-selected="true">
-                <span>All</span>
-                <span class="emp-filter-count"><?= $counts['all'] ?></span>
-            </button>
-            <button type="button" class="emp-filter-pill" data-status-filter="Pending" role="tab" aria-selected="false">
-                <span>Pending</span>
-                <span class="emp-filter-count"><?= $counts['Pending'] ?></span>
-            </button>
-            <button type="button" class="emp-filter-pill" data-status-filter="Approved" role="tab" aria-selected="false">
-                <span>Approved</span>
-                <span class="emp-filter-count"><?= $counts['Approved'] ?></span>
-            </button>
-            <button type="button" class="emp-filter-pill" data-status-filter="Rejected" role="tab" aria-selected="false">
-                <span>Rejected</span>
-                <span class="emp-filter-count"><?= $counts['Rejected'] ?></span>
-            </button>
-            <button type="button" class="emp-filter-pill" data-status-filter="Cancelled" role="tab" aria-selected="false">
-                <span>Cancelled</span>
-                <span class="emp-filter-count"><?= $counts['Cancelled'] ?></span>
-            </button>
+        <div class="emp-filter-pills" role="navigation" aria-label="Filter leave requests by status">
+            <?php foreach (['all' => 'All', 'Pending' => 'Pending', 'Approved' => 'Approved', 'Rejected' => 'Rejected', 'Cancelled' => 'Cancelled'] as $stKey => $stLabel):
+                $isActivePill = ($activeStatus === $stKey);
+                $pillUrl = ServerDataTable::buildUrl($dt, [
+                    'status' => $stKey === 'all' ? null : $stKey,
+                    'page'   => 1,
+                ]);
+            ?>
+                <a href="<?= e($pillUrl) ?>" class="emp-filter-pill<?= $isActivePill ? ' active' : '' ?>" data-status-filter="<?= e($stKey) ?>" data-dt-link<?= $isActivePill ? ' aria-current="page"' : '' ?>>
+                    <span><?= e($stLabel) ?></span>
+                    <span class="emp-filter-count"><?= (int)($counts[$stKey] ?? 0) ?></span>
+                </a>
+            <?php endforeach; ?>
         </div>
 
-        <div class="emp-search-box">
+        <form method="GET" action="<?= url('/employee/leave-requests') ?>" class="emp-search-box" data-dt-form style="display: flex; align-items: center; gap: 0.4rem;">
+            <?php if ($activeStatus !== 'all'): ?>
+                <input type="hidden" name="status" value="<?= e($activeStatus) ?>">
+            <?php endif; ?>
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <span class="emp-search-icon"><?= icon('search', 15) ?></span>
             <input
                 type="search"
                 id="leaveRequestSearch"
+                name="q"
+                value="<?= e($searchVal) ?>"
                 class="form-control"
-                placeholder="Search type or dates..."
+                placeholder="Search type, reason, or dates..."
                 aria-label="Search leave requests"
+                data-dt-search
             >
-        </div>
+            <?php if ($searchVal !== ''): ?>
+                <a href="<?= e(ServerDataTable::buildUrl($dt, ['q' => null, 'page' => 1])) ?>" class="btn btn-secondary btn-sm" data-dt-link>Clear</a>
+            <?php endif; ?>
+        </form>
     </div>
 
     <div class="card-body p-0">
@@ -83,12 +89,12 @@ foreach ($requests as $r) {
                 <table class="data-table" id="employeeRequestsTable">
                     <thead>
                         <tr>
-                            <th>Ref #</th>
-                            <th>Leave Type</th>
-                            <th>Dates</th>
-                            <th>Duration</th>
-                            <th>Date Filed</th>
-                            <th>Status</th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'id') ?>"><?= ServerDataTable::sortHeader($dt, 'id', 'Ref #') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'leave_name') ?>"><?= ServerDataTable::sortHeader($dt, 'leave_name', 'Leave Type') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'start_date') ?>"><?= ServerDataTable::sortHeader($dt, 'start_date', 'Dates') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'number_of_days') ?>"><?= ServerDataTable::sortHeader($dt, 'number_of_days', 'Duration') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= ServerDataTable::sortHeader($dt, 'created_at', 'Date Filed') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'status') ?>"><?= ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
                             <th class="text-right">Actions</th>
                         </tr>
                     </thead>
@@ -173,22 +179,24 @@ foreach ($requests as $r) {
                     </tbody>
                 </table>
             </div>
-
-            <!-- Filtered Empty State -->
-            <div id="requestsFilterEmpty" class="empty-state" style="display: none;">
-                <div class="empty-state-icon"><?= icon('search', 32) ?></div>
-                <h3 class="empty-state-title">No Matching Leave Requests</h3>
-                <p class="empty-state-desc">No applications match your selected status filter or search query.</p>
-            </div>
+            <?php $dtLabel = 'leave requests'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
         <?php else : ?>
             <div class="empty-state">
                 <div class="empty-state-icon"><?= icon('file-text', 40) ?></div>
-                <h3 class="empty-state-title">No Leave Requests Submitted</h3>
-                <p class="empty-state-desc">You have not filed any leave applications yet. Click below to submit your first request.</p>
-                <a href="<?= url('/leaves/apply') ?>" class="btn btn-primary">
-                    <?= icon('plus', 16) ?>
-                    <span>File Leave Request</span>
-                </a>
+                <h3 class="empty-state-title"><?= ($searchVal !== '' || $activeStatus !== 'all') ? 'No Matching Leave Requests' : 'No Leave Requests Submitted' ?></h3>
+                <p class="empty-state-desc">
+                    <?= ($searchVal !== '' || $activeStatus !== 'all')
+                        ? 'No applications match your selected status filter or search query.'
+                        : 'You have not filed any leave applications yet. Click below to submit your first request.' ?>
+                </p>
+                <?php if ($searchVal !== '' || $activeStatus !== 'all'): ?>
+                    <a href="<?= url('/employee/leave-requests') ?>" class="btn btn-secondary" data-dt-link>Clear Filters</a>
+                <?php else: ?>
+                    <a href="<?= url('/leaves/apply') ?>" class="btn btn-primary">
+                        <?= icon('plus', 16) ?>
+                        <span>File Leave Request</span>
+                    </a>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>
@@ -223,64 +231,7 @@ foreach ($requests as $r) {
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const pills = document.querySelectorAll('[data-status-filter]');
-    const searchInput = document.getElementById('leaveRequestSearch');
-    const table = document.getElementById('employeeRequestsTable');
-    const emptyNotice = document.getElementById('requestsFilterEmpty');
-    const allowedStatuses = ['all', 'Pending', 'Approved', 'Rejected', 'Cancelled'];
-    const initialFromServer = <?= json_encode($initialStatus ?? 'all') ?>;
-    let activeStatus = allowedStatuses.includes(initialFromServer) ? initialFromServer : 'all';
-
-    function syncFilterPills() {
-        pills.forEach(function (p) {
-            const isActive = (p.getAttribute('data-status-filter') || 'all') === activeStatus;
-            p.classList.toggle('active', isActive);
-            p.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        });
-    }
-
-    function filterRows() {
-        if (!table) return;
-        const rows = table.querySelectorAll('tbody tr');
-        const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
-        let visible = 0;
-
-        rows.forEach(function (row) {
-            const rowStatus = row.getAttribute('data-request-status') || '';
-            const matchesStatus = (activeStatus === 'all') || (rowStatus === activeStatus);
-            const matchesQuery = !query || row.textContent.toLowerCase().includes(query);
-
-            if (matchesStatus && matchesQuery) {
-                row.style.display = '';
-                visible++;
-            } else {
-                row.style.display = 'none';
-            }
-        });
-
-        if (emptyNotice) {
-            emptyNotice.style.display = visible === 0 ? 'block' : 'none';
-        }
-    }
-
-    pills.forEach(function (pill) {
-        pill.addEventListener('click', function () {
-            activeStatus = pill.getAttribute('data-status-filter') || 'all';
-            syncFilterPills();
-            filterRows();
-        });
-    });
-
-    if (activeStatus !== 'all') {
-        syncFilterPills();
-        filterRows();
-    }
-
-    if (searchInput) {
-        searchInput.addEventListener('input', filterRows);
-    }
-
-    // Cancellation Modal
+    // Cancellation Modal (event-delegated so it continues working across server-side PJAX swaps)
     const modal = document.getElementById('cancelLeaveModal');
     const cancelForm = document.getElementById('cancelLeaveForm');
     const typeSpan = document.getElementById('cancelModalLeaveType');
@@ -295,23 +246,23 @@ document.addEventListener('DOMContentLoaded', function () {
         modal.setAttribute('aria-hidden', 'true');
     }
 
-    document.querySelectorAll('.js-cancel-leave-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const leaveId = btn.getAttribute('data-leave-id');
-            const leaveType = btn.getAttribute('data-leave-type') || 'Leave';
-            const leaveDates = btn.getAttribute('data-leave-dates') || '';
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.js-cancel-leave-btn');
+        if (!btn) return;
+        const leaveId = btn.getAttribute('data-leave-id');
+        const leaveType = btn.getAttribute('data-leave-type') || 'Leave';
+        const leaveDates = btn.getAttribute('data-leave-dates') || '';
 
-            if (cancelForm) {
-                cancelForm.action = baseCancelUrl.replace(/\/$/, '') + '/' + encodeURIComponent(leaveId) + '/cancel';
-            }
-            if (typeSpan) typeSpan.textContent = leaveType;
-            if (datesSpan) datesSpan.textContent = leaveDates;
+        if (cancelForm) {
+            cancelForm.action = baseCancelUrl.replace(/\/$/, '') + '/' + encodeURIComponent(leaveId) + '/cancel';
+        }
+        if (typeSpan) typeSpan.textContent = leaveType;
+        if (datesSpan) datesSpan.textContent = leaveDates;
 
-            if (modal) {
-                modal.classList.add('show');
-                modal.setAttribute('aria-hidden', 'false');
-            }
-        });
+        if (modal) {
+            modal.classList.add('show');
+            modal.setAttribute('aria-hidden', 'false');
+        }
     });
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);

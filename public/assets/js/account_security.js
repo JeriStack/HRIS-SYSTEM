@@ -55,8 +55,9 @@
     wireDialogLifecycle(singleDialog);
     wireDialogLifecycle(allDialog);
 
-    document.querySelectorAll("[data-revoke-device]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
+    document.addEventListener("click", function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest("[data-revoke-device]") : null;
+        if (btn) {
             if (!singleDialog || !singleForm || typeof singleDialog.showModal !== "function") {
                 return;
             }
@@ -90,15 +91,15 @@
             }
 
             singleDialog.showModal();
-        });
-    });
+            return;
+        }
 
-    if (openAllBtn && allDialog && typeof allDialog.showModal === "function") {
-        openAllBtn.addEventListener("click", function () {
-            if (openAllBtn.disabled) {
+        var allBtn = ev.target && ev.target.closest ? ev.target.closest("[data-open-revoke-all]") : null;
+        if (allBtn && allDialog && typeof allDialog.showModal === "function") {
+            if (allBtn.disabled) {
                 return;
             }
             allDialog.showModal();
-        });
-    }
+        }
+    });
 })();

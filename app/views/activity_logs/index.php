@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 $logs = $logs ?? [];
+$dt = $dt ?? [];
 $stats = $stats ?? [];
 $filters = $filters ?? [];
 $activeFilters = $activeFilters ?? [];
@@ -26,9 +27,18 @@ $user = $user ?? currentUser();
 $startEntry = $totalCount > 0 ? (($page - 1) * $perPage) + 1 : 0;
 $endEntry = min($totalCount, $page * $perPage);
 
-// Build query string for pagination and export links preserving active filters
-$exportQueryParams = http_build_query($activeFilters);
+// Build query string for export links preserving active filters and active column sort order
+$exportParams = $activeFilters;
+if (!empty($dt['sort'])) {
+    $exportParams['sort'] = (string)$dt['sort'];
+    $exportParams['dir'] = (string)($dt['dir'] ?? 'desc');
+}
+$exportQueryParams = http_build_query($exportParams);
 $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $exportQueryParams : ''));
+$exportDiffQueryParams = http_build_query(array_merge($exportParams, ['include_diffs' => 1]));
+$exportDiffUrl = url('/activity-logs/export?' . $exportDiffQueryParams);
+$exportCount = min($totalCount, \Core\AuditService::CSV_MAX_ROWS);
+$exportCapped = $totalCount > \Core\AuditService::CSV_MAX_ROWS;
 ?>
 
 <!-- Scoped Styling for Audit Trail Dashboard -->
@@ -87,8 +97,9 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
 <!-- =========================================================================
      TOP BREADCRUMBS & PAGE HEADER
      ========================================================================= -->
+<?php $auditDashboardHref = strtolower((string)(currentUser()['role'] ?? '')) === 'hr' ? '/hr/dashboard' : '/admin/dashboard'; ?>
 <div class="breadcrumb" style="margin-bottom: var(--space-3); font-size: 0.8125rem; color: var(--color-text-muted);">
-    <a href="<?= url('/admin/dashboard') ?>" style="color: inherit; text-decoration: none;">Dashboard</a>
+    <a href="<?= url($auditDashboardHref) ?>" style="color: inherit; text-decoration: none;">Dashboard</a>
     <span style="margin: 0 0.5rem;">/</span>
     <span>Security &amp; Compliance</span>
     <span style="margin: 0 0.5rem;">/</span>
@@ -209,21 +220,30 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
     </div>
 <?php endif; ?>
 
+<div data-server-datatable="activity-logs">
 <!-- =========================================================================
      COMPREHENSIVE SEARCH & FILTER CONTROLS
      ========================================================================= -->
 <div class="card" style="margin-bottom: var(--space-5);">
     <div class="card-body" style="padding: var(--space-4) var(--space-5);">
-        <form method="GET" action="<?= url('/activity-logs') ?>" style="display: flex; flex-direction: column; gap: var(--space-3);">
+        <form method="GET" action="<?= url('/activity-logs') ?>" data-dt-form style="display: flex; flex-direction: column; gap: var(--space-3);">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div style="display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center;">
                 <!-- Full Text Query Input -->
                 <div style="position: relative; flex: 2; min-width: min(260px, 100%);">
                     <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); font-size: 0.875rem;" aria-hidden="true">🔍</span>
-                    <input type="text" 
+                    <input type="search" 
                            name="q" 
                            class="form-control" 
                            placeholder="Search by actor, email, action, resource ID, or IP..." 
                            value="<?= e($filters['q'] ?? '') ?>"
+                           data-dt-search
                            style="padding-left: 2.25rem; font-size: 0.875rem;">
                 </div>
 
@@ -286,7 +306,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                         <span>🔍</span> Apply Filters
                     </button>
                     <?php if (!empty($activeFilters)): ?>
-                        <a href="<?= url('/activity-logs') ?>" class="btn btn-outline btn-sm">
+                        <a href="<?= url('/activity-logs') ?>" data-dt-link class="btn btn-outline btn-sm">
                             Clear Filters
                         </a>
                     <?php endif; ?>
@@ -300,7 +320,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
      AUDIT TRAIL DATA TABLE
      ========================================================================= -->
 <div class="card" style="margin-bottom: var(--space-6);">
-    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
         <div>
             <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;">
                 <span>📜</span> Audit Activity Records
@@ -309,7 +329,13 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                 Showing entries <?= $startEntry ?> to <?= $endEntry ?> of <?= number_format($totalCount) ?> total recorded events
             </span>
         </div>
-        <div>
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <a href="<?= e($exportUrl) ?>" class="btn btn-outline btn-sm" title="<?= $exportCapped ? 'Exports up to ' . number_format(\Core\AuditService::CSV_MAX_ROWS) . ' matching rows in current sort order' : 'Export all matching rows in current sort order' ?>">
+                <span>📥</span> Export CSV (<?= number_format($exportCount) ?><?= $exportCapped ? '+' : '' ?>)
+            </a>
+            <a href="<?= e($exportDiffUrl) ?>" class="btn btn-outline btn-sm" title="Export matching rows including redacted Before/After JSON change diffs">
+                <span>🔍</span> CSV + Diffs
+            </a>
             <span class="badge badge-neutral" style="font-size: 0.75rem;">Page <?= $page ?> of <?= $totalPages ?></span>
         </div>
     </div>
@@ -318,13 +344,13 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
         <table class="table table-hover" aria-label="Complete Audit Trail Directory">
             <thead>
                 <tr>
-                    <th style="width: 160px;">Timestamp</th>
-                    <th style="width: 180px;">Actor Identity</th>
-                    <th>Activity &amp; Operational Action</th>
-                    <th style="width: 140px;">Category</th>
-                    <th style="width: 140px;">Affected Resource</th>
-                    <th style="width: 120px; text-align: center;">Outcome</th>
-                    <th style="width: 130px;">IP Address</th>
+                    <th style="width: 160px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Timestamp') ?></th>
+                    <th style="width: 180px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'actor') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'actor', 'Actor Identity') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'action', 'Activity & Operational Action') ?></th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'entity_type') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'entity_type', 'Affected Resource') ?></th>
+                    <th style="width: 120px; text-align: center;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Outcome', 'center') ?></th>
+                    <th style="width: 130px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ip_address', 'IP Address') ?></th>
                     <th style="width: 90px; text-align: right;">Inspection</th>
                 </tr>
             </thead>
@@ -466,7 +492,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                                             "ip_address" => $log["ip_address"] ?? "127.0.0.1",
                                             "user_agent" => $log["user_agent"] ?? "CLI / Internal",
                                             "request_id" => $log["request_id"] ?? "req_standard"
-                                        ]) ?>)'
+                                        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                         aria-label="Inspect audit event #<?= (int)$log['id'] ?>">
                                     Inspect
                                 </button>
@@ -479,34 +505,8 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
     </div>
 
     <!-- Server-Side Pagination Bar -->
-    <?php if ($totalPages > 1): ?>
-        <div class="card-footer" style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-            <div style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                Showing <strong><?= $startEntry ?></strong> to <strong><?= $endEntry ?></strong> of <strong><?= number_format($totalCount) ?></strong> audit events
-            </div>
-            <div style="display: flex; gap: 0.375rem; align-items: center;">
-                <?php
-                $prevParams = array_merge($activeFilters, ['page' => max(1, $page - 1)]);
-                $nextParams = array_merge($activeFilters, ['page' => min($totalPages, $page + 1)]);
-                ?>
-                <a href="<?= url('/activity-logs?' . http_build_query($prevParams)) ?>" 
-                   class="btn btn-outline btn-sm <?= $page <= 1 ? 'disabled' : '' ?>"
-                   style="<?= $page <= 1 ? 'pointer-events: none; opacity: 0.5;' : '' ?>">
-                    &larr; Previous
-                </a>
-
-                <span style="font-size: 0.8125rem; font-weight: 600; padding: 0 0.5rem; color: var(--color-text-main);">
-                    Page <?= $page ?> of <?= $totalPages ?>
-                </span>
-
-                <a href="<?= url('/activity-logs?' . http_build_query($nextParams)) ?>" 
-                   class="btn btn-outline btn-sm <?= $page >= $totalPages ? 'disabled' : '' ?>"
-                   style="<?= $page >= $totalPages ? 'pointer-events: none; opacity: 0.5;' : '' ?>">
-                    Next &rarr;
-                </a>
-            </div>
-        </div>
-    <?php endif; ?>
+    <?php $dtLabel = 'audit events'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>
 
 <!-- =========================================================================
@@ -650,21 +650,25 @@ function openAuditDetailModal(data) {
             ...Object.keys(newVals || {})
         ]);
 
-        let html = '<table class="diff-table"><thead><tr><th style="width: 30%;">Field Attribute</th><th style="width: 35%;">Previous Value (Old)</th><th style="width: 35%;">New Value</th></tr></thead><tbody>';
+        let html = '<div class="table-responsive"><table class="diff-table"><thead><tr><th style="width: 30%;">Field Attribute</th><th style="width: 35%;">Previous Value (Old)</th><th style="width: 35%;">New Value</th></tr></thead><tbody>';
 
         allKeys.forEach(k => {
-            const vOld = oldVals && oldVals[k] !== undefined ? JSON.stringify(oldVals[k]) : '<em>(empty)</em>';
-            const vNew = newVals && newVals[k] !== undefined ? JSON.stringify(newVals[k]) : '<em>(empty)</em>';
-            const isChanged = vOld !== vNew;
+            const hasOld = oldVals && oldVals[k] !== undefined;
+            const hasNew = newVals && newVals[k] !== undefined;
+            const rawOld = hasOld ? JSON.stringify(oldVals[k]) : '';
+            const rawNew = hasNew ? JSON.stringify(newVals[k]) : '';
+            const vOldHtml = hasOld ? escapeHtml(rawOld) : '<em>(empty)</em>';
+            const vNewHtml = hasNew ? escapeHtml(rawNew) : '<em>(empty)</em>';
+            const isChanged = rawOld !== rawNew || hasOld !== hasNew;
 
             html += `<tr>
                 <td><strong>${escapeHtml(k)}</strong></td>
-                <td class="${isChanged ? 'diff-old' : ''}">${vOld}</td>
-                <td class="${isChanged ? 'diff-new' : ''}">${vNew}</td>
+                <td class="${isChanged ? 'diff-old' : ''}">${vOldHtml}</td>
+                <td class="${isChanged ? 'diff-new' : ''}">${vNewHtml}</td>
             </tr>`;
         });
 
-        html += '</tbody></table>';
+        html += '</tbody></table></div>';
         diffContainer.innerHTML = html;
     }
 

@@ -8,6 +8,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 use App\Models\Department;
 use App\Models\User;
@@ -29,11 +30,26 @@ class DepartmentController extends Controller
      */
     public function index(): void
     {
-        $departments = $this->departmentModel->getAll();
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-departments',
+            'base_url'         => '/hr/departments',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'department_name',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'                    => 'd.id',
+                'department_name'       => 'd.department_name',
+                'position_count'        => 'position_count',
+                'active_employee_count' => 'active_employee_count',
+            ],
+        ]);
+
+        $dt = $this->departmentModel->paginate($dtState);
 
         $this->view('departments.index', [
             'pageTitle'   => 'Departments Management',
-            'departments' => $departments,
+            'departments' => $dt['rows'],
+            'dt'          => $dt,
         ], 'hr');
     }
 
@@ -192,6 +208,55 @@ class DepartmentController extends Controller
         );
 
         Session::flash('success', "Department '{$name}' was updated successfully.");
+        $this->redirect('/hr/departments');
+    }
+
+    /**
+     * Delete an unused department (blocked if positions or employees depend on it).
+     * Route: POST /hr/departments/{id}/delete
+     */
+    public function destroy(int $id): void
+    {
+        $department = $this->departmentModel->findById($id);
+
+        if (!$department) {
+            Session::flash('error', 'The requested department was not found.');
+            $this->redirect('/hr/departments');
+            return;
+        }
+
+        $deps = $this->departmentModel->getDependentCounts($id);
+        if (($deps['positions'] ?? 0) > 0 || ($deps['employees'] ?? 0) > 0) {
+            Session::flash(
+                'error',
+                sprintf(
+                    "Cannot delete department '%s' while %d position(s) and %d employee(s) remain assigned to it.",
+                    (string)$department['department_name'],
+                    (int)($deps['positions'] ?? 0),
+                    (int)($deps['employees'] ?? 0)
+                )
+            );
+            $this->redirect('/hr/departments');
+            return;
+        }
+
+        $this->departmentModel->delete($id);
+
+        $this->userModel->logActivity(
+            currentUserId(),
+            'DEPARTMENT_DELETED',
+            "Deleted department: {$department['department_name']} (ID: {$id})",
+            'DEPARTMENT',
+            (string)$id,
+            [
+                'department_name' => $department['department_name'] ?? null,
+                'description'     => $department['description'] ?? null,
+            ],
+            null,
+            'SUCCESS'
+        );
+
+        Session::flash('success', "Department '{$department['department_name']}' was deleted successfully.");
         $this->redirect('/hr/departments');
     }
 }

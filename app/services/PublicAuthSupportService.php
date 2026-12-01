@@ -113,7 +113,7 @@ class PublicAuthSupportService
         }
         $cleanClientEnv = $clientEnv !== '' ? mb_substr($clientEnv, 0, 255) : null;
 
-        $clientIp = $ipAddress !== null && trim($ipAddress) !== '' ? trim($ipAddress) : client_ip();
+        $clientIp = $ipAddress !== null && trim($ipAddress) !== '' ? trim($ipAddress) : (client_ip() ?? '0.0.0.0');
         $this->enforceSubmissionRateLimit($requesterEmail, $clientIp);
 
         $normalizedFiles = SupportAttachmentService::normalizeFilesArray($filesInput);
@@ -608,6 +608,10 @@ class PublicAuthSupportService
             if (is_string($val) && trim($val) !== '') {
                 return trim($val);
             }
+        }
+
+        if (strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'development'))) === 'production') {
+            throw new \RuntimeException('Missing required PUBLIC_SUPPORT_PEPPER / OTP_PEPPER_SECRET in production.');
         }
 
         return 'nexora-hr-public-support-local-fallback';

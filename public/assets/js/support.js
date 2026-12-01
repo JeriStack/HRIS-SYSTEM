@@ -49,6 +49,20 @@
                 complaintRedirectCallout.hidden = !isComplaint;
             }
 
+            var parentForm = categorySelect.closest('form');
+            if (parentForm) {
+                var submitBtn = parentForm.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    if (!submitBtn.hasAttribute('data-original-label')) {
+                        submitBtn.setAttribute('data-original-label', submitBtn.textContent.trim());
+                    }
+                    submitBtn.disabled = isComplaint;
+                    submitBtn.textContent = isComplaint
+                        ? 'Use Confidential Complaint Form Above'
+                        : submitBtn.getAttribute('data-original-label');
+                }
+            }
+
             panels.forEach(function (panel) {
                 var targetCat = panel.getAttribute('data-category-panel');
                 var active = targetCat === chosen;

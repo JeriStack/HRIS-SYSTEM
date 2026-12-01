@@ -9,6 +9,7 @@
 
 namespace App\Controllers;
 
+use Core\ServerDataTable;
 use Core\Session;
 use InvalidArgumentException;
 use RuntimeException;
@@ -39,14 +40,50 @@ class AdminSupportController extends HrSupportBaseController
         ];
 
         $stats = $this->tickets->getAdminDashboardStats();
-        $tickets = $this->tickets->findForAdminInbox($filters);
+        $allTickets = $this->tickets->findForAdminInbox($filters);
         $admins = $this->tickets->getAssignableAdmins();
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-support-inbox',
+            'base_url'         => '/admin/support',
+            'search_param'     => 'search',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'last_activity_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'ticket_ref'       => 'ticket_ref',
+                'subject'          => 'subject',
+                'submitter'        => static fn (array $r): string => trim((string)($r['submitter_first_name'] ?? '') . ' ' . (string)($r['submitter_last_name'] ?? '')) ?: (string)($r['submitter_username'] ?? ''),
+                'category'         => 'category',
+                'priority'         => 'priority',
+                'created_at'       => 'created_at',
+                'status'           => 'status',
+                'last_activity_at' => static fn (array $r): string => (string)($r['last_activity_at'] ?? $r['updated_at'] ?? $r['created_at'] ?? ''),
+            ],
+            'preserve_params'  => [
+                'status'            => $filters['status'],
+                'priority'          => $filters['priority'],
+                'category'          => $filters['category'],
+                'date_from'         => $filters['date_from'],
+                'date_to'           => $filters['date_to'],
+                'assigned_admin_id' => $filters['assigned_admin_id'],
+            ],
+        ]);
+        $dt = ServerDataTable::paginateArray($allTickets, array_merge($dtState, ['search' => '']));
+        $dt['search'] = $dtState['search'];
+        $tickets = $dt['rows'];
 
         if (request_wants_json()) {
             $this->json([
-                'status'  => 'success',
-                'stats'   => $stats,
-                'tickets' => $tickets,
+                'status'     => 'success',
+                'stats'      => $stats,
+                'tickets'    => $tickets,
+                'pagination' => [
+                    'total'       => $dt['total'],
+                    'page'        => $dt['page'],
+                    'per_page'    => $dt['per_page'],
+                    'total_pages' => $dt['total_pages'],
+                ],
             ]);
             return;
         }
@@ -55,6 +92,7 @@ class AdminSupportController extends HrSupportBaseController
             'pageTitle'  => 'HR Support Management - Admin Portal',
             'stats'      => $stats,
             'tickets'    => $tickets,
+            'dt'         => $dt,
             'filters'    => $filters,
             'admins'     => $admins,
             'categories' => (array)config('hr_support.categories', []),

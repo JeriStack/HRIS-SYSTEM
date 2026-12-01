@@ -28,15 +28,20 @@ $submissionResult = $submissionResult ?? null;
         </section>
 
         <?php if (is_array($submissionResult) && !empty($submissionResult['ticket_ref'])): ?>
-            <section class="ps-card" role="status" aria-live="polite" style="border-color: var(--success-border);">
+            <?php $emailWasSent = !array_key_exists('email_sent', $submissionResult) || !empty($submissionResult['email_sent']); ?>
+            <section class="ps-card" role="status" aria-live="polite" style="border-color: <?= $emailWasSent ? 'var(--success-border)' : 'var(--warning-border, #f59e0b)' ?>;">
                 <div class="ps-card-header">
                     <h2 class="ps-card-title">Support Request Submitted</h2>
-                    <span class="ps-badge ps-badge-success">Submitted</span>
+                    <span class="ps-badge <?= $emailWasSent ? 'ps-badge-success' : 'ps-badge-warning' ?>"><?= $emailWasSent ? 'Submitted' : 'Submitted (Email Pending)' ?></span>
                 </div>
                 <p style="margin: 0 0 1rem; font-size: 0.875rem; line-height: 1.55;">
                     Your request has been logged under reference
                     <strong class="tabular-nums" id="publicTicketRefDisplay"><?= e((string)$submissionResult['ticket_ref']) ?></strong>.
-                    A private tracking link has been sent to <strong><?= e((string)($submissionResult['masked_email'] ?? 'your contact email')) ?></strong> so only you can view updates and HR responses.
+                    <?php if ($emailWasSent): ?>
+                        A private tracking link has been sent to <strong><?= e((string)($submissionResult['masked_email'] ?? 'your contact email')) ?></strong> so only you can view updates and HR responses.
+                    <?php else: ?>
+                        Please save your reference number above. We could not deliver the confirmation email to <strong><?= e((string)($submissionResult['masked_email'] ?? 'your contact email')) ?></strong> right now—please contact HR/IT support with this reference or request a fresh tracking link later via the Ticket Tracker.
+                    <?php endif; ?>
                 </p>
                 <div class="ps-actions-row">
                     <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">

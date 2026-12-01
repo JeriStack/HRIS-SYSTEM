@@ -8,14 +8,15 @@ namespace Core;
 
 class PermissionMiddleware extends Middleware
 {
-    private string $capability;
+    /** @var list<string> */
+    private array $capabilities;
 
     /**
-     * @param string $capability Named permission token (e.g. 'manage_users', 'hr_dashboard')
+     * @param string|list<string> $capability One or more named permission tokens (any-of OR match)
      */
-    public function __construct(string $capability)
+    public function __construct(string|array $capability)
     {
-        $this->capability = $capability;
+        $this->capabilities = is_array($capability) ? array_values($capability) : [$capability];
     }
 
     /**
@@ -43,17 +44,25 @@ class PermissionMiddleware extends Middleware
             return false;
         }
 
-        // 2. Validate capability against centralized permission policy
+        // 2. Validate capability against centralized permission policy (any-of)
         $userRole = currentUserRole();
+        $allowed = false;
+        foreach ($this->capabilities as $cap) {
+            if (Permission::can($userRole, $cap)) {
+                $allowed = true;
+                break;
+            }
+        }
 
-        if (!Permission::can($userRole, $this->capability)) {
+        if (!$allowed) {
             http_response_code(403);
+            $label = implode(' / ', $this->capabilities);
 
             if ($isJson) {
                 json_response([
                     'status'  => 'error',
                     'code'    => 403,
-                    'message' => "Forbidden: You do not have permission for '{$this->capability}'."
+                    'message' => "Forbidden: You do not have permission for '{$label}'."
                 ], 403);
             }
 

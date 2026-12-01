@@ -284,7 +284,7 @@ class AuthController extends ApiController
         $this->success([
             'step'                 => 'otp_required',
             'email'                => $recipientEmail,
-            'expires_in_seconds'   => 300,
+            'expires_in_seconds'   => EmailOtp::OTP_LIFETIME,
             'step_up_reason'       => $trustedResult['step_up_reason'] ?? null,
             'remember_device_days' => $this->trustedDeviceService->trustDaysForRole($role),
         ], 'A 6-digit verification code has been dispatched to your registered email address.');
@@ -559,10 +559,7 @@ class AuthController extends ApiController
         summary: "Terminate authenticated session",
         description: "Destroys the current authenticated PHP session and clears session cookies.",
         tags: ["Authentication"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         responses: [
             new OA\Response(
                 response: 200,

@@ -49,6 +49,15 @@ class LeaveController extends ApiController
     // GROUP: Leave Types and Balances
     // =========================================================================
 
+    private function resolvePdo(): ?PDO
+    {
+        try {
+            return Database::getInstance()->getConnection();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     #[OA\Get(
         path: "/api/v1/leave-types",
         summary: "List active leave categories",
@@ -83,15 +92,6 @@ class LeaveController extends ApiController
             new OA\Response(response: 401, description: "Unauthenticated")
         ]
     )]
-    private function resolvePdo(): ?PDO
-    {
-        try {
-            return Database::getInstance()->getConnection();
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
     public function types(): void
     {
         $this->requireAuth();
@@ -151,10 +151,7 @@ class LeaveController extends ApiController
         summary: "Create new leave policy classification",
         description: "Configures a new leave type policy with default annual day quota. Restricted to HR accounts.",
         tags: ["Leave Types and Balances"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Leave policy parameters",
@@ -323,10 +320,7 @@ class LeaveController extends ApiController
         summary: "Adjust employee leave balance quota",
         description: "Modifies an employee's allocated leave days for a specific leave category and year, automatically recalculating remaining days. Restricted to HR accounts.",
         tags: ["Leave Types and Balances"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Leave adjustment parameters",
@@ -431,10 +425,7 @@ class LeaveController extends ApiController
         summary: "Submit new leave application",
         description: "Files a new leave request. Automatically calculates eligible working days (Mon-Fri), verifies that dates do not overlap with existing pending/approved requests, and validates that sufficient leave quota remains.",
         tags: ["Leave Requests"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Leave application payload",
@@ -619,10 +610,7 @@ class LeaveController extends ApiController
         summary: "Cancel pending leave application",
         description: "Allows an employee to cancel their own pending leave application before it has been processed. Employees cannot cancel requests belonging to other employees or requests that are already Approved/Rejected.",
         tags: ["Leave Requests"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
         ],
@@ -639,7 +627,7 @@ class LeaveController extends ApiController
         $user = $this->requireEmployeeUser();
         $empId = (int)$user['employee_id'];
 
-        $result = $this->leaveAdapter->cancel($id, $empId, false);
+        $result = $this->leaveAdapter->cancel($id, $empId, false, null, (int)$user['id']);
 
         if (!$result->success) {
             $this->error($result->message, $result->statusCode);
@@ -705,10 +693,7 @@ class LeaveController extends ApiController
         summary: "Approve leave application",
         description: "Executes atomic approval of a pending leave request, automatically deducting allocated quota from the employee's balance and re-verifying that no overlapping approval has occurred. Restricted to HR accounts.",
         tags: ["HR Approvals"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
         ],
@@ -758,10 +743,7 @@ class LeaveController extends ApiController
         summary: "Reject leave application",
         description: "Rejects a pending leave application and records the mandatory or optional administrative rejection rationale. Preserves employee leave balance quotas. Restricted to HR accounts.",
         tags: ["HR Approvals"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
         ],
@@ -830,10 +812,7 @@ class LeaveController extends ApiController
         summary: "Request additional clarification from filing employee",
         description: "Places a pending leave request into HR clarification mode without rejecting it. Restricted to HR/Admin accounts.",
         tags: ["HR Approvals"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
         ],
@@ -886,10 +865,7 @@ class LeaveController extends ApiController
         summary: "Submit clarification response on pending leave request",
         description: "Allows the owning employee to respond to an HR clarification request on a pending application.",
         tags: ["Leave Requests"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, schema: new OA\Schema(type: "integer"))
         ],

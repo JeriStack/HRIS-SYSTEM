@@ -299,6 +299,70 @@ class SupportNotificationService
     }
 
     /**
+     * Notify assigned/eligible non-conflicted HR handler when the employee confirms ticket closure.
+     *
+     * @param array<string, mixed> $ticket
+     */
+    public function notifyEmployeeConfirmedClose(array $ticket): void
+    {
+        $ticketId = (int)($ticket['id'] ?? 0);
+        $ticketRef = (string)($ticket['ticket_ref'] ?? '');
+        $isConf = $this->isConfidential($ticket);
+        $subjectEmpId = isset($ticket['subject_employee_id']) && $ticket['subject_employee_id'] !== null
+            ? (int)$ticket['subject_employee_id']
+            : null;
+        $submitterUserId = (int)($ticket['submitted_by_user_id'] ?? 0);
+
+        $recipients = $this->resolveHrAttentionRecipients($ticket, $subjectEmpId, $submitterUserId);
+        if ($recipients === []) {
+            return;
+        }
+
+        $title = $isConf
+            ? "Confidential Case Confirmed Closed ({$ticketRef})"
+            : "Ticket Confirmed Closed ({$ticketRef})";
+        $message = $isConf
+            ? "The filing employee confirmed closure of confidential case ({$ticketRef})."
+            : "The employee confirmed resolution and closed support request ({$ticketRef}).";
+        $eventType = $isConf ? EventAuthorizer::SUPPORT_COMPLAINT_ALERT : EventAuthorizer::SUPPORT_EMPLOYEE_REPLIED;
+
+        foreach ($recipients as $uid) {
+            $this->notifications->create($uid, $title, $message, 'success', $eventType, $ticketId);
+        }
+    }
+
+    /**
+     * Notify non-conflicted escalation Administrators when revoking a confidential handler
+     * leaves an open confidential case without any eligible HR handler.
+     *
+     * @param array<string, mixed> $ticket
+     */
+    public function notifyEscalationOnHandlerRevocation(array $ticket): void
+    {
+        $ticketId = (int)($ticket['id'] ?? 0);
+        $ticketRef = (string)($ticket['ticket_ref'] ?? '');
+        $subjectEmpId = isset($ticket['subject_employee_id']) && $ticket['subject_employee_id'] !== null
+            ? (int)$ticket['subject_employee_id']
+            : null;
+        $submitterUserId = (int)($ticket['submitted_by_user_id'] ?? 0);
+
+        foreach ($this->handlers->getEligibleEscalationAdmins($subjectEmpId) as $adminRow) {
+            $uid = (int)($adminRow['user_id'] ?? 0);
+            if ($uid <= 0 || $uid === $submitterUserId) {
+                continue;
+            }
+            $this->notifications->create(
+                $uid,
+                "Escalated Confidential Case ({$ticketRef})",
+                "Confidential case ({$ticketRef}) was escalated for oversight after handler clearance revocation.",
+                'warning',
+                EventAuthorizer::SUPPORT_COMPLAINT_ALERT,
+                $ticketId
+            );
+        }
+    }
+
+    /**
      * @param array<string, mixed> $ticket
      * @return array<string, mixed>|null
      */

@@ -182,6 +182,7 @@ class DocsController extends Controller
             header('Content-Type: application/json');
             echo json_encode([
                 'status'  => 'error',
+                'code'    => 404,
                 'message' => 'OpenAPI YAML specification has not been generated yet. Please run vendor/bin/openapi app -o docs/api/openapi.yaml',
             ]);
             exit;
@@ -210,6 +211,7 @@ class DocsController extends Controller
             header('Content-Type: application/json');
             echo json_encode([
                 'status'  => 'error',
+                'code'    => 404,
                 'message' => 'OpenAPI JSON specification has not been generated yet. Please run composer swagger:generate',
             ]);
             exit;

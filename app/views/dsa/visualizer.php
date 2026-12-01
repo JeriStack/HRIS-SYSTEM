@@ -21,26 +21,26 @@
 <div class="card" style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 0.75rem; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
     <div style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; margin-bottom: 0.75rem;">Select Topic to Visualize</div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="visualizerTopics">
-        <optgroup label="Sorting">
+        <div role="group" aria-label="Sorting" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'quick' ? 'active' : '' ?>" data-cat="sort" data-topic="quick">Quick Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'merge' ? 'active' : '' ?>" data-cat="sort" data-topic="merge">Merge Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'bubble' ? 'active' : '' ?>" data-cat="sort" data-topic="bubble">Bubble Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'selection' ? 'active' : '' ?>" data-cat="sort" data-topic="selection">Selection Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'insertion' ? 'active' : '' ?>" data-cat="sort" data-topic="insertion">Insertion Sort</button>
-        </optgroup>
+        </div>
         <div style="width: 1px; background: #E2E8F0; margin: 0 0.25rem;"></div>
-        <optgroup label="Searching">
+        <div role="group" aria-label="Searching" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'binary' ? 'active' : '' ?>" data-cat="search" data-topic="binary">Binary Search</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'linear' ? 'active' : '' ?>" data-cat="search" data-topic="linear">Linear Search</button>
-        </optgroup>
+        </div>
         <div style="width: 1px; background: #E2E8F0; margin: 0 0.25rem;"></div>
-        <optgroup label="Data Structures">
+        <div role="group" aria-label="Data Structures" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'stack' ? 'active' : '' ?>" data-cat="stack" data-topic="stack">Stack</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'queue' ? 'active' : '' ?>" data-cat="queue" data-topic="queue">Queue</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'linked_list' ? 'active' : '' ?>" data-cat="linked_list" data-topic="linked_list">Linked List</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'hash_table' ? 'active' : '' ?>" data-cat="hash_table" data-topic="hash_table">Hash Table</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'bst' ? 'active' : '' ?>" data-cat="bst" data-topic="bst">Binary Search Tree</button>
-        </optgroup>
+        </div>
     </div>
 </div>
 
@@ -72,6 +72,13 @@
             <select id="visInputOp" class="form-input" style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #CBD5E1; border-radius: 0.375rem; font-size: 0.875rem; background: #FFF;">
                 <!-- dynamic -->
             </select>
+        </div>
+
+        <div style="flex: 1; min-width: 140px; display: none;" id="visKeyGroup">
+            <label for="visInputKey" style="display: block; font-size: 0.8125rem; font-weight: 600; color: #475569; margin-bottom: 0.25rem;">
+                Key:
+            </label>
+            <input type="text" id="visInputKey" class="form-input" style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #CBD5E1; border-radius: 0.375rem; font-size: 0.875rem;" value="EMP-001">
         </div>
 
         <div style="flex: 1; min-width: 140px; display: none;" id="visValGroup">
@@ -350,8 +357,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const visInputTarget = document.getElementById('visInputTarget');
     const visOpGroup = document.getElementById('visOpGroup');
     const visInputOp = document.getElementById('visInputOp');
+    const visKeyGroup = document.getElementById('visKeyGroup');
+    const visInputKey = document.getElementById('visInputKey');
     const visValGroup = document.getElementById('visValGroup');
     const visInputVal = document.getElementById('visInputVal');
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] || ch;
+        });
+    }
 
     const btnVisExample = document.getElementById('btnVisExample');
     const btnVisFetch = document.getElementById('btnVisFetch');
@@ -404,20 +419,23 @@ document.addEventListener('DOMContentLoaded', function () {
             { val: 'append', label: 'Append (tail)' },
             { val: 'prepend', label: 'Prepend (head)' },
             { val: 'remove', label: 'Remove value' },
-            { val: 'find', label: 'Find value' }
+            { val: 'find', label: 'Find value' },
+            { val: 'clear', label: 'Clear' }
         ],
         'hash_table': [
             { val: 'set', label: 'Set Key-Value' },
             { val: 'get', label: 'Get Value' },
             { val: 'containsKey', label: 'Contains Key' },
-            { val: 'remove', label: 'Remove Key' }
+            { val: 'remove', label: 'Remove Key' },
+            { val: 'clear', label: 'Clear' }
         ],
         'bst': [
             { val: 'in_order', label: 'In-Order Traversal (LNR)' },
             { val: 'pre_order', label: 'Pre-Order Traversal (NLR)' },
             { val: 'post_order', label: 'Post-Order Traversal (LRN)' },
             { val: 'insert', label: 'Insert Node' },
-            { val: 'search', label: 'Search Key' }
+            { val: 'search', label: 'Search Key' },
+            { val: 'delete', label: 'Delete Node' }
         ]
     };
 
@@ -430,16 +448,19 @@ document.addEventListener('DOMContentLoaded', function () {
             visArrayGroup.style.display = 'block';
             visTargetGroup.style.display = 'none';
             visOpGroup.style.display = 'none';
+            visKeyGroup.style.display = 'none';
             visValGroup.style.display = 'none';
         } else if (category === 'search') {
             visArrayGroup.style.display = 'block';
             visTargetGroup.style.display = 'block';
             visOpGroup.style.display = 'none';
+            visKeyGroup.style.display = 'none';
             visValGroup.style.display = 'none';
         } else {
             visArrayGroup.style.display = (topic === 'bst') ? 'block' : 'none';
             visTargetGroup.style.display = 'none';
             visOpGroup.style.display = 'block';
+            visKeyGroup.style.display = (topic === 'hash_table') ? 'block' : 'none';
             visValGroup.style.display = 'block';
 
             visInputOp.innerHTML = '';
@@ -465,7 +486,8 @@ document.addEventListener('DOMContentLoaded', function () {
             visInputArray.value = '50, 25, 75, 10, 40, 60, 90';
             visInputVal.value = '40';
         } else if (topic === 'hash_table') {
-            visInputVal.value = 'EMP-004: David';
+            visInputKey.value = 'EMP-004';
+            visInputVal.value = 'David Domingo';
         } else {
             visInputVal.value = 'New Item';
         }
@@ -538,7 +560,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             payload.operation = visInputOp.value;
             payload.value = visInputVal.value;
-            payload.key = 'KEY-1';
+            payload.key = (visInputKey.value || 'EMP-001').trim();
         }
 
         if (window.Skeleton) {
@@ -605,7 +627,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 { type: 'init', state: data.before || [], message: `Initial state before ${data.operation}` },
                 { type: 'action', state: data.after || [], message: data.message || `Executed ${data.operation}` }
             ];
-            if (data.traversal) {
+            if (Array.isArray(data.traversal) && data.traversal.length > 0) {
                 steps = data.traversal.map((n, idx) => ({
                     type: 'traverse',
                     node: n,
@@ -671,16 +693,21 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderSortFrame(step) {
-        const state = step.state || [];
-        const maxVal = Math.max(...state, 1);
-        const comparing = (step.type === 'compare') ? (step.indices || []) : [];
-        const swapping = (step.type === 'swap' || step.type === 'shift') ? (step.indices || []) : [];
-        const isPivot = (step.type === 'partition_pivot') ? [step.pivot_index] : [];
+        const state = Array.isArray(step.state) ? step.state : [];
+        const maxVal = Math.max(...state.map(v => Math.abs(Number(v) || 0)), 1);
+        const stepIndices = Array.isArray(step.indices)
+            ? step.indices
+            : (step.index !== undefined ? [step.index] : []);
+        const comparing = (step.type === 'compare' || step.type === 'key_select') ? stepIndices : [];
+        const swapping = ['swap', 'shift', 'partition_swap', 'insert_placed', 'merge_step'].includes(step.type) ? stepIndices : [];
+        const isPivot = ['partition_pivot', 'pivot_select', 'pivot_placed'].includes(step.type)
+            ? (step.pivot_index !== undefined ? [step.pivot_index] : stepIndices)
+            : [];
         const isDone = (step.type === 'complete');
 
         let html = '<div class="sort-bar-container">';
         state.forEach((val, idx) => {
-            const heightPercent = Math.max(12, Math.round((val / maxVal) * 190));
+            const heightPercent = Math.max(12, Math.round((Math.abs(Number(val) || 0) / maxVal) * 190));
             let extraClass = '';
             if (isDone) extraClass = 'bar-sorted';
             else if (swapping.includes(idx)) extraClass = 'bar-swap';
@@ -689,7 +716,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             html += `<div style="display: flex; flex-direction: column; align-items: center;">
                 <div class="sort-bar ${extraClass}" style="height: ${heightPercent}px;">
-                    <span>${val}</span>
+                    <span>${escapeHtml(val)}</span>
                 </div>
                 <div class="sort-bar-label">[${idx}]</div>
             </div>`;
@@ -699,7 +726,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderSearchFrame(step) {
-        const state = currentTrace.dataset || currentTrace.input || [];
+        const state = Array.isArray(step.state) ? step.state : (currentTrace.dataset || currentTrace.input || []);
         const currentIdx = step.index !== undefined ? step.index : (step.mid !== undefined ? step.mid : -1);
         const low = step.low !== undefined ? step.low : -1;
         const high = step.high !== undefined ? step.high : -1;
@@ -712,6 +739,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (idx === low) pointers += '<span class="search-pointer pointer-low">L</span>';
             if (idx === currentIdx && step.type === 'interval') pointers += '<span class="search-pointer pointer-mid">MID</span>';
+            if (idx === currentIdx && step.type === 'examine') pointers += '<span class="search-pointer pointer-mid">SCAN</span>';
             if (idx === high) pointers += '<span class="search-pointer pointer-high">H</span>';
 
             if (step.type === 'found' && idx === step.index) {
@@ -727,7 +755,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             html += `<div class="search-cell" style="background: ${bg}; border-color: ${borderColor};">
                 ${pointers}
-                <span>${val}</span>
+                <span>${escapeHtml(val)}</span>
                 <span style="font-size: 0.6rem; color: #94A3B8; font-weight: normal;">[${idx}]</span>
             </div>`;
         });
@@ -736,7 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderBstFrame(step) {
-        if (currentTrace.traversal) {
+        if (Array.isArray(currentTrace.traversal) && currentTrace.traversal.length > 0) {
             let html = '<div style="display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1rem;">';
             html += '<div style="font-size: 0.8rem; color: #94A3B8;">Recursive Traversal Sequence:</div>';
             html += '<div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">';
@@ -745,24 +773,50 @@ document.addEventListener('DOMContentLoaded', function () {
                 const isCurrent = (step.index === idx);
                 const bg = isCurrent ? '#2563EB' : (active ? '#10B981' : '#334155');
                 html += `<div style="background: ${bg}; color: #FFF; padding: 0.5rem 0.75rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; border: 1px solid rgba(255,255,255,0.2);">
-                    ${node.key}
+                    ${escapeHtml(node.key)}
                 </div>`;
             });
             html += '</div></div>';
             dynamicStage.innerHTML = html;
         } else {
+            const treeSize = Number(currentTrace.size || 0);
+            const treeHeight = Number(currentTrace.height || 0);
             dynamicStage.innerHTML = `<div style="color: #F8FAFC; text-align: center; padding: 2rem;">
-                <div style="font-size: 1.25rem; font-weight: 700; color: #38BDF8;">BST Tree Root [50]</div>
-                <div style="margin-top: 1rem; color: #94A3B8;">${step.message}</div>
+                <div style="font-size: 1.15rem; font-weight: 700; color: #38BDF8;">Binary Search Tree (${treeSize} nodes &middot; Height ${treeHeight})</div>
+                <div style="margin-top: 0.85rem; color: #CBD5E1;">${escapeHtml(step.message || currentTrace.message || '')}</div>
             </div>`;
         }
     }
 
     function renderStructureFrame(step) {
-        const state = step.state || [];
+        const rawState = step.state;
         const topic = visTopic.value;
         let html = '<div class="struct-container">';
 
+        if (topic === 'hash_table') {
+            const entries = (rawState && typeof rawState === 'object' && !Array.isArray(rawState))
+                ? Object.entries(rawState)
+                : (Array.isArray(rawState) ? rawState.map((v, i) => [String(i), v]) : []);
+
+            if (entries.length === 0) {
+                html += '<div style="color: #64748B; font-style: italic;">[Empty Hash Table]</div>';
+            } else {
+                html += '<div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">';
+                entries.forEach(([k, v]) => {
+                    html += `<div class="struct-item" style="border-top: 3px solid #38BDF8;">
+                        <span style="font-size: 0.72rem; color: #94A3B8; font-family: monospace;">${escapeHtml(k)}</span>
+                        <span style="color: #64748B;">&rarr;</span>
+                        <strong style="color: #FFF;">${escapeHtml(v)}</strong>
+                    </div>`;
+                });
+                html += '</div>';
+            }
+            html += '</div>';
+            dynamicStage.innerHTML = html;
+            return;
+        }
+
+        const state = Array.isArray(rawState) ? rawState : [];
         if (state.length === 0) {
             html += '<div style="color: #64748B; font-style: italic;">[Empty Structure]</div>';
         } else {
@@ -772,7 +826,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const isTop = (idx === state.length - 1);
                     html += `<div class="struct-item" style="border-left: 4px solid ${isTop ? '#2563EB' : '#64748B'};">
                         <span>${isTop ? '▲ [TOP]' : `[${idx}]`}</span>
-                        <strong style="color: #FFF;">${val}</strong>
+                        <strong style="color: #FFF;">${escapeHtml(val)}</strong>
                     </div>`;
                 });
                 html += '</div>';
@@ -788,7 +842,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     html += `<div class="struct-item" style="border-top: 3px solid ${isFront ? '#10B981' : '#3B82F6'};">
                         <span style="font-size: 0.65rem; color: #94A3B8;">${badge}</span>
-                        <strong style="color: #FFF;">${val}</strong>
+                        <strong style="color: #FFF;">${escapeHtml(val)}</strong>
                     </div>`;
                 });
                 html += '</div>';
@@ -796,7 +850,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 html += '<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">';
                 state.forEach((val, idx) => {
                     html += `<div class="struct-item">
-                        <strong style="color: #38BDF8;">${val}</strong>
+                        <strong style="color: #38BDF8;">${escapeHtml(val)}</strong>
                     </div>`;
                     if (idx < state.length - 1) {
                         html += '<span style="color: #64748B; font-weight: 700;">→</span>';
@@ -885,7 +939,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Initialize default layout
-    updateTopicLayout('sort', '<?= e($currentTopic) ?>');
+    // Initialize default layout from active topic button
+    const initialActiveBtn = document.querySelector('#visualizerTopics .btn-topic.active');
+    const initialCat = initialActiveBtn ? initialActiveBtn.dataset.cat : 'sort';
+    const initialTopic = initialActiveBtn ? initialActiveBtn.dataset.topic : '<?= e($currentTopic) ?>';
+    updateTopicLayout(initialCat, initialTopic);
+    loadExample(initialTopic);
 });
 </script>

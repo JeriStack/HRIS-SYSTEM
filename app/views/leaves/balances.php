@@ -2,8 +2,11 @@
 /**
  * HR Workforce Leave Balances, SIL Cash Conversion Records & Ledger Directory
  */
+use Core\ServerDataTable;
 $selectedYear = (int)($selectedYear ?? date('Y'));
 $selectedDept = $selectedDept ?? null;
+$balancesDt = $balancesDt ?? [];
+$ledgerDt = $ledgerDt ?? [];
 ?>
 <div class="page-header">
     <div class="page-title-group">
@@ -11,14 +14,18 @@ $selectedDept = $selectedDept ?? null;
         <p>Inspect employee annual entitlements, adjust quotas with audit rationale, and record SIL cash-conversion memos.</p>
     </div>
     <div class="page-actions">
-        <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
-            <?= icon('check-circle', 15) ?>
-            <span>Leave Qualifications (SPIC / Marriage)</span>
-        </a>
-        <a href="<?= url('/hr/leave-types') ?>" class="btn btn-secondary btn-sm">
-            <?= icon('layers', 15) ?>
-            <span>Leave Policies</span>
-        </a>
+        <?php if (can('leave_qualifications.verify')): ?>
+            <a href="<?= url('/hr/leave-qualifications') ?>" class="btn btn-secondary btn-sm">
+                <?= icon('check-circle', 15) ?>
+                <span>Leave Qualifications (SPIC / Marriage)</span>
+            </a>
+        <?php endif; ?>
+        <?php if (can('leave_types.manage')): ?>
+            <a href="<?= url('/hr/leave-types') ?>" class="btn btn-secondary btn-sm">
+                <?= icon('layers', 15) ?>
+                <span>Leave Policies</span>
+            </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -50,22 +57,23 @@ $selectedDept = $selectedDept ?? null;
 </div>
 
 <!-- Workforce Balances Table -->
-<div class="card" style="margin-bottom: var(--space-6);">
+<div class="card" data-server-datatable="hr-leave-balances" style="margin-bottom: var(--space-6);">
     <div class="card-header">
-        <h2 class="card-title">Annual Leave Balance Registry (<?= count($balances ?? []) ?> rows)</h2>
+        <h2 class="card-title">Annual Leave Balance Registry (<?= (int)($balancesDt['total'] ?? count($balances ?? [])) ?> rows)</h2>
     </div>
+    <?php $dt = $balancesDt; $dtSearchPlaceholder = 'Search employee ID, name, department, or leave type...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-wrapper">
         <table class="table table-hover" aria-label="Workforce Leave Balances Table">
             <thead>
                 <tr>
-                    <th>Employee ID</th>
-                    <th>Employee Name</th>
-                    <th>Department</th>
-                    <th>Leave Classification</th>
-                    <th>Allocated Days</th>
-                    <th>Days Used</th>
-                    <th>Converted</th>
-                    <th>Remaining Days</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'employee_no') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'employee_no', 'Employee ID') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'employee_name') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'employee_name', 'Employee Name') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'department_name') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'department_name', 'Department') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'leave_name') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'leave_name', 'Leave Classification') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'allocated_days') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'allocated_days', 'Allocated Days') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'used_days') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'used_days', 'Days Used') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'converted_days') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'converted_days', 'Converted') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($balancesDt, 'remaining_days') ?>"><?= ServerDataTable::sortHeader($balancesDt, 'remaining_days', 'Remaining Days') ?></th>
                     <th>Utilization Meter</th>
                 </tr>
             </thead>
@@ -113,6 +121,7 @@ $selectedDept = $selectedDept ?? null;
             </tbody>
         </table>
     </div>
+    <?php $dt = $balancesDt; $dtLabel = 'balance records'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>
 
 <?php if (can('leave_balances.manage')): ?>
@@ -238,17 +247,18 @@ $selectedDept = $selectedDept ?? null;
 <?php endif; ?>
 
 <!-- Immutable Transaction Ledger -->
-<div class="card">
-    <div class="card-header"><h2 class="card-title">Recent Leave Balance &amp; Conversion Ledger (<?= $selectedYear ?>)</h2></div>
+<div class="card" id="leave-ledger" data-server-datatable="hr-leave-ledger">
+    <div class="card-header"><h2 class="card-title">Leave Balance &amp; Conversion Ledger (<?= $selectedYear ?> &middot; <?= (int)($ledgerDt['total'] ?? count($recentLedger ?? [])) ?>)</h2></div>
+    <?php $dt = $ledgerDt; $dtSearchPlaceholder = 'Search employee, leave type, transaction, or reference...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-wrapper">
         <table class="table table-hover">
             <thead>
                 <tr>
-                    <th>Timestamp</th>
-                    <th>Employee</th>
-                    <th>Classification</th>
-                    <th>Transaction</th>
-                    <th>Delta</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($ledgerDt, 'created_at') ?>"><?= ServerDataTable::sortHeader($ledgerDt, 'created_at', 'Timestamp') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($ledgerDt, 'employee_name') ?>"><?= ServerDataTable::sortHeader($ledgerDt, 'employee_name', 'Employee') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($ledgerDt, 'leave_name') ?>"><?= ServerDataTable::sortHeader($ledgerDt, 'leave_name', 'Classification') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($ledgerDt, 'transaction_type') ?>"><?= ServerDataTable::sortHeader($ledgerDt, 'transaction_type', 'Transaction') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($ledgerDt, 'days_delta') ?>"><?= ServerDataTable::sortHeader($ledgerDt, 'days_delta', 'Delta') ?></th>
                     <th>Before &rarr; After</th>
                     <th>Reference</th>
                     <th>Remarks</th>
@@ -278,4 +288,5 @@ $selectedDept = $selectedDept ?? null;
             </tbody>
         </table>
     </div>
+    <?php $dt = $ledgerDt; $dtLabel = 'ledger entries'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

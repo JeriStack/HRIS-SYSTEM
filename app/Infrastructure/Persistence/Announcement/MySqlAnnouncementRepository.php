@@ -1086,6 +1086,7 @@ class MySqlAnnouncementRepository implements AnnouncementRepositoryInterface
                 FROM users u
                 INNER JOIN employees e ON e.id = u.employee_id
                 WHERE u.status = 'Active'
+                  AND u.role = 'employee'
                   AND e.employment_status = 'Active'
                 ORDER BY u.id ASC
                 LIMIT :lim OFFSET :off
@@ -1108,6 +1109,7 @@ class MySqlAnnouncementRepository implements AnnouncementRepositoryInterface
             FROM users u
             INNER JOIN employees e ON e.id = u.employee_id
             WHERE u.status = 'Active'
+              AND u.role = 'employee'
               AND e.employment_status = 'Active'
               AND e.department_id IN ({$placeholders})
             ORDER BY u.id ASC

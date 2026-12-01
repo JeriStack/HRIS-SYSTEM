@@ -8,6 +8,7 @@
 namespace App\Models;
 
 use Core\Model;
+use Core\ServerDataTable;
 use PDO;
 
 class Position extends Model
@@ -47,6 +48,68 @@ class Position extends Model
         ";
 
         return $this->fetchAll($sql, $params);
+    }
+
+    /**
+     * Server-side paginated, searchable, and sortable positions listing.
+     *
+     * @param int|null             $departmentId
+     * @param array<string, mixed> $dtState
+     * @return array<string, mixed>
+     */
+    public function paginate(?int $departmentId, array $dtState): array
+    {
+        $params = [];
+        $conditions = [];
+
+        if ($departmentId !== null && $departmentId > 0) {
+            $conditions[] = 'p.department_id = :dept_id';
+            $params['dept_id'] = $departmentId;
+        }
+
+        $search = trim((string)($dtState['search'] ?? ''));
+        if ($search !== '') {
+            $term = '%' . $search . '%';
+            $conditions[] = "(p.position_name LIKE :s1 OR d.department_name LIKE :s2 OR COALESCE(p.description, '') LIKE :s3)";
+            $params['s1'] = $term;
+            $params['s2'] = $term;
+            $params['s3'] = $term;
+        }
+
+        $whereClause = !empty($conditions) ? 'WHERE ' . implode(' AND ', $conditions) : '';
+
+        $countSql = "
+            SELECT COUNT(p.id)
+            FROM positions p
+            INNER JOIN departments d ON p.department_id = d.id
+            {$whereClause}
+        ";
+
+        $dataSql = "
+            SELECT
+                p.id,
+                p.position_name,
+                p.department_id,
+                p.description,
+                p.created_at,
+                d.department_name,
+                COUNT(DISTINCT CASE WHEN e.employment_status = 'Active' THEN e.id ELSE NULL END) AS active_employee_count,
+                COUNT(DISTINCT e.id) AS total_employee_count
+            FROM positions p
+            INNER JOIN departments d ON p.department_id = d.id
+            LEFT JOIN employees e ON p.id = e.position_id
+            {$whereClause}
+            GROUP BY p.id
+        ";
+
+        return ServerDataTable::paginateSql(
+            $this->db,
+            $countSql,
+            $dataSql,
+            $params,
+            $dtState,
+            'd.department_name ASC, p.position_name ASC'
+        );
     }
 
     /**
@@ -194,5 +257,16 @@ class Position extends Model
     {
         $sql = "SELECT COUNT(*) FROM employees WHERE position_id = :id";
         return (int)$this->query($sql, ['id' => $id])->fetchColumn();
+    }
+
+    /**
+     * Delete a position record by ID.
+     *
+     * @param int $id
+     * @return bool
+     */
+    public function delete(int $id): bool
+    {
+        return $this->execute("DELETE FROM positions WHERE id = :id", ['id' => $id]);
     }
 }

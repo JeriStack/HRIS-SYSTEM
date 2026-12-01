@@ -580,7 +580,7 @@ class SupportWorkflowService
             ]);
 
             $updated = $this->tickets->findById($ticketId) ?? $ticket;
-            $this->notifications->notifyStatusChanged($updated, 'Closed');
+            $this->notifications->notifyEmployeeConfirmedClose($updated);
             $this->pdo->commit();
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -890,6 +890,10 @@ class SupportWorkflowService
             }
         }
 
+        if ($currentStatus === 'Closed' && $newStatus === 'Under Review' && mb_strlen($remarks) < 5) {
+            throw new InvalidArgumentException('Please provide reopening remarks (at least 5 characters) before reopening a closed ticket.');
+        }
+
         $now = date('Y-m-d H:i:s');
         $actorId = (int)$actorUser['id'];
         $isConf = $this->access->isConfidentialTicket($ticket);
@@ -1004,6 +1008,48 @@ class SupportWorkflowService
 
         $actorId = (int)$actorUser['id'];
         $ok = $this->handlers->upsertHandlerDesignation($targetUserId, $active, trim($notes), $actorId);
+
+        if ($ok && !$active) {
+            // Unassign open confidential tickets currently assigned to the revoked handler,
+            // and escalate any open confidential ticket left with zero eligible HR handlers.
+            $stmtOpenConf = $this->pdo->prepare("
+                SELECT id, ticket_ref, subject_employee_id, submitted_by_user_id, assigned_to_user_id, escalated_flag, is_confidential
+                FROM support_tickets
+                WHERE is_confidential = 1
+                  AND status NOT IN ('Resolved', 'Closed')
+                  AND (assigned_to_user_id = :revoked_uid OR escalated_flag = 0)
+            ");
+            $stmtOpenConf->execute(['revoked_uid' => $targetUserId]);
+            $openConfTickets = $stmtOpenConf->fetchAll(\PDO::FETCH_ASSOC);
+
+            foreach ($openConfTickets as $confTicket) {
+                $tid = (int)$confTicket['id'];
+                $subjectEmpId = isset($confTicket['subject_employee_id']) && $confTicket['subject_employee_id'] !== null
+                    ? (int)$confTicket['subject_employee_id']
+                    : null;
+                $updates = [];
+
+                if ((int)($confTicket['assigned_to_user_id'] ?? 0) === $targetUserId) {
+                    $updates['assigned_to_user_id'] = null;
+                }
+
+                $remainingHr = $this->handlers->getEligibleConfidentialHandlers($subjectEmpId, true);
+                $newlyEscalated = false;
+                if (empty($remainingHr) && empty($confTicket['escalated_flag'])) {
+                    $updates['escalated_flag'] = 1;
+                    $updates['escalation_reason'] = 'Escalated automatically: no eligible designated HR confidential handlers remain after clearance revocation.';
+                    $newlyEscalated = true;
+                }
+
+                if (!empty($updates)) {
+                    $this->tickets->updateTicketFields($tid, $updates);
+                    if ($newlyEscalated) {
+                        $refreshed = $this->tickets->findById($tid) ?? $confTicket;
+                        $this->notifications->notifyEscalationOnHandlerRevocation($refreshed);
+                    }
+                }
+            }
+        }
 
         $this->recordAudit(
             $actorId,

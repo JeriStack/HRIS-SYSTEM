@@ -15,10 +15,13 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\User;
+use App\Models\UserTotp;
 use App\Services\AuthRiskService;
+use App\Services\TotpService;
 use App\Services\TrustedDeviceService;
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use PDO;
 use Throwable;
@@ -60,42 +63,129 @@ class AccountSecurityController extends Controller
 
         $role = strtolower((string)($user['role'] ?? 'employee'));
         $rawCookie = $this->trustedDevices->readCookieFromRequest();
-        $devices = $this->trustedDevices->listDevicesForDisplay($userId, $rawCookie);
+        $allDevices = $this->trustedDevices->listDevicesForDisplay($userId, $rawCookie);
         $activeCount = count(array_filter(
-            $devices,
+            $allDevices,
             static fn(array $d): bool => ($d['device_status'] ?? '') === 'active'
         ));
         $currentDevice = null;
-        foreach ($devices as $device) {
+        foreach ($allDevices as $device) {
             if (!empty($device['is_current_device']) && ($device['device_status'] ?? '') === 'active') {
                 $currentDevice = $device;
                 break;
             }
         }
 
+        $devicesState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'account-trusted-devices',
+            'base_url'         => '/account/security',
+            'fragment'         => 'trusted-devices',
+            'page_param'       => 'dev_page',
+            'per_page_param'   => 'dev_per_page',
+            'search_param'     => 'dev_q',
+            'sort_param'       => 'dev_sort',
+            'dir_param'        => 'dev_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'last_used_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'device_name'   => 'device_name',
+                'last_ip'       => 'last_ip',
+                'created_at'    => 'created_at',
+                'last_used_at'  => 'last_used_at',
+                'expires_at'    => 'expires_at',
+                'device_status' => 'device_status',
+            ],
+            'preserve_params'  => [
+                'evt_page'     => $_GET['evt_page'] ?? null,
+                'evt_per_page' => $_GET['evt_per_page'] ?? null,
+                'evt_q'        => $_GET['evt_q'] ?? null,
+                'evt_sort'     => $_GET['evt_sort'] ?? null,
+                'evt_dir'      => $_GET['evt_dir'] ?? null,
+            ],
+        ]);
+        $devicesDt = ServerDataTable::paginateArray(
+            $allDevices,
+            $devicesState,
+            ['device_name', 'browser_name', 'os_name', 'last_ip', 'device_status', 'revocation_reason']
+        );
+        $devices = $devicesDt['rows'];
+
         $trustDays = $this->trustedDevices->trustDaysForRole($role);
         $deviceConfig = (array)config('auth_devices', []);
         $stepUpReason = (new \App\Models\UserAuthSecurityState())->getRequiredStepUpReason($userId);
         $securityState = (new \App\Models\UserAuthSecurityState())->findByUserId($userId);
-        $recentEvents = $this->getRecentUserAuthEvents($userId);
+
+        $eventsState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'account-security-events',
+            'base_url'         => '/account/security',
+            'fragment'         => 'security-events',
+            'page_param'       => 'evt_page',
+            'per_page_param'   => 'evt_per_page',
+            'search_param'     => 'evt_q',
+            'sort_param'       => 'evt_sort',
+            'dir_param'        => 'evt_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at' => 'created_at',
+                'action'     => 'action',
+                'ip_address' => 'ip_address',
+                'status'     => 'status',
+            ],
+            'preserve_params'  => [
+                'dev_page'     => $_GET['dev_page'] ?? null,
+                'dev_per_page' => $_GET['dev_per_page'] ?? null,
+                'dev_q'        => $_GET['dev_q'] ?? null,
+                'dev_sort'     => $_GET['dev_sort'] ?? null,
+                'dev_dir'      => $_GET['dev_dir'] ?? null,
+            ],
+        ]);
+        $eventsDt = $this->paginateUserAuthEvents($userId, $eventsState);
+        $recentEvents = $eventsDt['rows'];
         $sessionUser = currentUser() ?? [];
 
+        $totpEnabled = false;
+        $totpConfirmedAt = null;
+        $totpRecoveryCount = 0;
+        $totpHasPendingEnrollment = false;
+        try {
+            $totpRow = (new UserTotp())->findByUserId($userId);
+            if ($totpRow !== null) {
+                $totpEnabled = ((int)($totpRow['is_enabled'] ?? 0) === 1);
+                $totpConfirmedAt = $totpRow['confirmed_at'] ?? null;
+                $totpHasPendingEnrollment = !$totpEnabled && !empty($totpRow['encrypted_secret']);
+                $decodedCodes = json_decode((string)($totpRow['recovery_codes'] ?? '[]'), true);
+                $totpRecoveryCount = is_array($decodedCodes) ? count($decodedCodes) : 0;
+            }
+        } catch (Throwable) {
+        }
+        $totpSetupPreview = Session::getFlash('totp_setup_preview');
+
         $this->view('account.security', [
-            'pageTitle'        => 'Security & Trusted Devices',
-            'user'             => $user,
-            'role'             => $role,
-            'devices'          => $devices,
-            'activeCount'      => $activeCount,
-            'currentDevice'    => $currentDevice,
-            'trustDays'        => $trustDays,
-            'employeeDays'     => (int)($deviceConfig['trust_days_by_role']['employee'] ?? 30),
-            'hrDays'           => (int)($deviceConfig['trust_days_by_role']['hr'] ?? 7),
-            'maxDevices'       => (int)($deviceConfig['max_devices_per_user'] ?? 10),
-            'stepUpReason'     => $stepUpReason,
-            'securityState'    => $securityState,
-            'recentEvents'     => $recentEvents,
-            'loginAuthMethod'  => (string)($sessionUser['login_auth_method'] ?? 'email_otp'),
-            'csrfToken'        => csrf_token(),
+            'pageTitle'                => 'Security & Trusted Devices',
+            'user'                     => $user,
+            'role'                     => $role,
+            'devices'                  => $devices,
+            'devicesDt'                => $devicesDt,
+            'activeCount'              => $activeCount,
+            'currentDevice'            => $currentDevice,
+            'trustDays'                => $trustDays,
+            'employeeDays'             => (int)($deviceConfig['trust_days_by_role']['employee'] ?? 30),
+            'hrDays'                   => (int)($deviceConfig['trust_days_by_role']['hr'] ?? 7),
+            'maxDevices'               => (int)($deviceConfig['max_devices_per_user'] ?? 10),
+            'stepUpReason'             => $stepUpReason,
+            'securityState'            => $securityState,
+            'recentEvents'             => $recentEvents,
+            'eventsDt'                 => $eventsDt,
+            'loginAuthMethod'          => (string)($sessionUser['login_auth_method'] ?? 'email_otp'),
+            'totpEnabled'              => $totpEnabled,
+            'totpConfirmedAt'          => $totpConfirmedAt,
+            'totpRecoveryCount'        => $totpRecoveryCount,
+            'totpHasPendingEnrollment' => $totpHasPendingEnrollment,
+            'totpSetupPreview'         => is_array($totpSetupPreview) ? $totpSetupPreview : null,
+            'csrfToken'                => csrf_token(),
         ], 'app');
     }
 
@@ -270,32 +360,214 @@ class AccountSecurityController extends Controller
     }
 
     /**
-     * Fetch recent safe authentication & trusted-device activity metadata for the owner only.
-     *
-     * @return array<int, array<string, mixed>>
+     * Begin TOTP Authenticator enrollment: generate secret + recovery codes and save unconfirmed.
+     * Route: POST /account/security/totp/setup
      */
-    private function getRecentUserAuthEvents(int $userId): array
+    public function setupTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $user = $this->userModel->findById($userId);
+        if (!$user) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        try {
+            $totpService = new TotpService();
+            $totpModel = new UserTotp();
+
+            $plainSecret = $totpService->generateSecret();
+            $encryptedSecret = $totpService->encryptSecret($plainSecret);
+            $recovery = $totpService->generateRecoveryCodes(8);
+
+            $totpModel->enrollSecret($userId, $encryptedSecret, $recovery['hashed']);
+
+            $accountLabel = (string)($user['email'] ?? $user['username'] ?? ('user-' . $userId));
+            $otpAuthUri = $totpService->getOtpAuthUri($accountLabel, $plainSecret, 'NEXORA HR');
+
+            $this->userModel->logActivity(
+                $userId,
+                'TOTP_SETUP_STARTED',
+                'Initiated Authenticator App (TOTP) 2FA enrollment.',
+                'user_totp',
+                (string)$userId
+            );
+
+            Session::flash('totp_setup_preview', [
+                'secret'         => $plainSecret,
+                'otpauth_uri'    => $otpAuthUri,
+                'recovery_codes' => $recovery['plain'],
+            ]);
+            Session::flash('info', 'Add the setup key to your authenticator app, save your recovery codes, and enter a 6-digit code below to activate TOTP.');
+        } catch (Throwable $e) {
+            error_log('[AccountSecurityController::setupTotp] ' . $e->getMessage());
+            Session::flash('error', 'Unable to start Authenticator App setup right now.');
+        }
+
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
+     * Confirm and enable TOTP Authenticator enrollment after verifying a live 6-digit code.
+     * Route: POST /account/security/totp/enable
+     */
+    public function enableTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $code = trim((string)($_POST['totp_code'] ?? ''));
+        if (!preg_match('/^[0-9]{6}$/', $code)) {
+            Session::flash('error', 'Please enter the 6-digit code shown in your authenticator app.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        try {
+            $totpModel = new UserTotp();
+            $totpService = new TotpService();
+            $row = $totpModel->findByUserId($userId);
+
+            if (!$row || empty($row['encrypted_secret'])) {
+                Session::flash('error', 'No pending authenticator setup found. Click "Set Up Authenticator App" first.');
+                $this->redirect('/account/security#authenticator');
+                return;
+            }
+
+            $plainSecret = $totpService->decryptSecret((string)$row['encrypted_secret']);
+            $result = $totpService->verifyCode($plainSecret, $code);
+
+            if (!$result['valid'] || $result['matched_timestep'] === null) {
+                Session::flash('error', 'The 6-digit verification code did not match. Ensure your device clock is synchronized and try again.');
+                $this->redirect('/account/security#authenticator');
+                return;
+            }
+
+            $totpModel->confirmEnrollment($userId, $result['matched_timestep']);
+            $this->userModel->logActivity(
+                $userId,
+                'TOTP_ENABLED',
+                'Enabled Authenticator App (TOTP) two-factor authentication.',
+                'user_totp',
+                (string)$userId
+            );
+
+            Session::flash('success', 'Authenticator App (TOTP) two-factor authentication is now enabled for your account.');
+        } catch (Throwable $e) {
+            error_log('[AccountSecurityController::enableTotp] ' . $e->getMessage());
+            Session::flash('error', 'Unable to verify and enable Authenticator App right now.');
+        }
+
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
+     * Disable TOTP Authenticator 2FA after verifying current account password.
+     * Route: POST /account/security/totp/disable
+     */
+    public function disableTotp(): void
+    {
+        $userId = currentUserId();
+        if (!$userId) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $authUser = $this->userModel->findByIdWithAuthState($userId);
+        if (!$authUser) {
+            $this->denyUnauthenticated();
+            return;
+        }
+
+        $submittedPassword = (string)($_POST['current_password'] ?? '');
+        if ($submittedPassword === '') {
+            Session::flash('error', 'Please enter your current password to disable Authenticator App 2FA.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        $recentFailures = $this->userModel->countRecentActions($userId, 'STEP_UP_FAILED', 900);
+        if ((int)($recentFailures['count'] ?? 0) >= 5) {
+            Session::flash('error', 'Too many failed password verification attempts. Please wait 15 minutes before retrying.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        if (!password_verify($submittedPassword, (string)($authUser['password'] ?? ''))) {
+            $this->userModel->logActivity(
+                $userId,
+                'STEP_UP_FAILED',
+                'Failed password confirmation during TOTP disable attempt.',
+                'user_totp',
+                (string)$userId,
+                null,
+                null,
+                'FAILURE'
+            );
+            Session::flash('error', 'Incorrect password. Authenticator App 2FA remains enabled.');
+            $this->redirect('/account/security#authenticator');
+            return;
+        }
+
+        (new UserTotp())->disableTotp($userId);
+        $this->userModel->logActivity(
+            $userId,
+            'TOTP_DISABLED',
+            'Disabled Authenticator App (TOTP) 2FA; account reverted to Email OTP verification.',
+            'user_totp',
+            (string)$userId
+        );
+
+        Session::flash('success', 'Authenticator App (TOTP) has been disabled. Your account will use Email OTP on next sign-in.');
+        $this->redirect('/account/security#authenticator');
+    }
+
+    /**
+     * Paginate safe authentication & trusted-device activity metadata for the owner only.
+     *
+     * @param int                  $userId
+     * @param array<string, mixed> $dtState
+     * @return array<string, mixed>
+     */
+    private function paginateUserAuthEvents(int $userId, array $dtState): array
     {
         try {
             $pdo = Database::getInstance()->getConnection();
-            $stmt = $pdo->prepare("
-                SELECT action, description, status, ip_address, created_at
-                FROM activity_logs
-                WHERE user_id = :user_id
-                  AND (
-                      action LIKE 'AUTH_%'
-                      OR action LIKE 'OTP_%'
-                      OR action LIKE 'STEP_UP_%'
-                      OR action = 'ADMIN_ACCOUNT_UPDATED'
-                  )
-                ORDER BY created_at DESC, id DESC
-                LIMIT 15
-            ");
-            $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
-            $stmt->execute();
-            return $stmt->fetchAll();
+            $where = [
+                'user_id = :user_id',
+                "(action LIKE 'AUTH_%' OR action LIKE 'OTP_%' OR action LIKE 'TOTP_%' OR action LIKE 'STEP_UP_%' OR action = 'ADMIN_ACCOUNT_UPDATED')",
+            ];
+            $params = ['user_id' => $userId];
+
+            $search = trim((string)($dtState['search'] ?? ''));
+            if ($search !== '') {
+                $term = '%' . $search . '%';
+                $where[] = "(action LIKE :es1 OR COALESCE(description, '') LIKE :es2 OR COALESCE(ip_address, '') LIKE :es3 OR COALESCE(status, '') LIKE :es4)";
+                $params['es1'] = $term;
+                $params['es2'] = $term;
+                $params['es3'] = $term;
+                $params['es4'] = $term;
+            }
+
+            $fromWhere = 'FROM activity_logs WHERE ' . implode(' AND ', $where);
+            return ServerDataTable::paginateSql(
+                $pdo,
+                "SELECT COUNT(id) {$fromWhere}",
+                "SELECT action, description, status, ip_address, created_at {$fromWhere}",
+                $params,
+                $dtState,
+                'created_at DESC, id DESC'
+            );
         } catch (Throwable) {
-            return [];
+            return ServerDataTable::wrapPaginated([], 0, $dtState);
         }
     }
 
