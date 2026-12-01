@@ -8,6 +8,7 @@
 namespace App\Models;
 
 use Core\Database;
+use Core\ServerDataTable;
 use App\Services\LeaveCalculator;
 use App\Services\LeavePolicyEngine;
 use App\Services\LeaveLedgerService;
@@ -166,6 +167,160 @@ class Leave
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Server-side paginated, searchable, and sortable leave requests query.
+     *
+     * @param string|null          $status
+     * @param int|null             $empId
+     * @param string|null          $startDate
+     * @param string|null          $endDate
+     * @param int|null             $deptId
+     * @param array<string, mixed> $dtState
+     * @param bool                 $canSearchConfidentialReason False prevents probing redacted reasons via search
+     * @return array<string, mixed>
+     */
+    public function paginateRequests(
+        ?string $status,
+        ?int $empId,
+        ?string $startDate,
+        ?string $endDate,
+        ?int $deptId,
+        array $dtState,
+        bool $canSearchConfidentialReason = false
+    ): array {
+        $hasPhCols = $this->hasTableColumn('leave_types', 'leave_code');
+        $extraCols = $hasPhCols
+            ? ", lt.leave_code, lt.classification, lt.benefit_category, lt.entitlement_model, lt.legal_reference, lt.default_unit, lt.is_paid AS type_is_paid, lt.is_confidential AS type_is_confidential"
+            : "";
+
+        $where = ['1=1'];
+        $params = [];
+
+        if ($status && in_array($status, ['Pending', 'Approved', 'Rejected', 'Cancelled'], true)) {
+            $where[] = 'lr.status = :status';
+            $params['status'] = $status;
+        }
+
+        if ($empId) {
+            $where[] = 'lr.employee_id = :emp_id';
+            $params['emp_id'] = $empId;
+        }
+
+        if ($startDate) {
+            $where[] = 'lr.end_date >= :start_filter';
+            $params['start_filter'] = $startDate;
+        }
+
+        if ($endDate) {
+            $where[] = 'lr.start_date <= :end_filter';
+            $params['end_filter'] = $endDate;
+        }
+
+        if ($deptId) {
+            $where[] = 'e.department_id = :dept_id';
+            $params['dept_id'] = $deptId;
+        }
+
+        $search = trim((string)($dtState['search'] ?? ''));
+        if ($search !== '') {
+            $term = '%' . $search . '%';
+            $hasLrConf = $this->hasTableColumn('leave_requests', 'is_confidential');
+            $hasLtConf = $this->hasTableColumn('leave_types', 'is_confidential');
+
+            $reasonClause = 'lr.reason LIKE :s6';
+            if (!$canSearchConfidentialReason) {
+                $nonConfChecks = [];
+                if ($hasLrConf) {
+                    $nonConfChecks[] = 'COALESCE(lr.is_confidential, 0) = 0';
+                }
+                if ($hasLtConf) {
+                    $nonConfChecks[] = 'COALESCE(lt.is_confidential, 0) = 0';
+                }
+                if (!empty($nonConfChecks)) {
+                    $reasonClause = '(' . implode(' AND ', $nonConfChecks) . ' AND lr.reason LIKE :s6)';
+                }
+            }
+
+            $where[] = "(
+                e.employee_no LIKE :s1 OR
+                e.first_name LIKE :s2 OR
+                e.last_name LIKE :s3 OR
+                CONCAT(e.first_name, ' ', e.last_name) LIKE :s4 OR
+                lt.leave_name LIKE :s5 OR
+                {$reasonClause} OR
+                COALESCE(d.department_name, '') LIKE :s7 OR
+                lr.status LIKE :s8 OR
+                CAST(lr.start_date AS CHAR) LIKE :s9 OR
+                CAST(lr.id AS CHAR) LIKE :s10
+            )";
+            for ($i = 1; $i <= 10; $i++) {
+                $params['s' . $i] = $term;
+            }
+        }
+
+        $fromJoins = "
+            FROM leave_requests lr
+            INNER JOIN employees e ON lr.employee_id = e.id
+            INNER JOIN leave_types lt ON lr.leave_type_id = lt.id
+            LEFT JOIN departments d ON e.department_id = d.id
+            LEFT JOIN users u ON lr.approved_by = u.id
+            WHERE " . implode(' AND ', $where);
+
+        $countSql = "SELECT COUNT(lr.id) {$fromJoins}";
+        $dataSql = "
+            SELECT lr.*,
+                   e.employee_no, e.first_name, e.last_name, e.email,
+                   d.department_name,
+                   lt.leave_name, lt.description AS leave_description{$extraCols},
+                   u.username AS reviewer_username
+            {$fromJoins}
+        ";
+
+        return ServerDataTable::paginateSql(
+            $this->pdo,
+            $countSql,
+            $dataSql,
+            $params,
+            $dtState,
+            'lr.id DESC'
+        );
+    }
+
+    /**
+     * Count leave requests grouped by status for a specific employee.
+     *
+     * @return array<string, int>
+     */
+    public function countByStatusForEmployee(int $employeeId): array
+    {
+        $counts = [
+            'all'       => 0,
+            'Pending'   => 0,
+            'Approved'  => 0,
+            'Rejected'  => 0,
+            'Cancelled' => 0,
+        ];
+
+        $stmt = $this->pdo->prepare("
+            SELECT status, COUNT(*) AS cnt
+            FROM leave_requests
+            WHERE employee_id = :emp_id
+            GROUP BY status
+        ");
+        $stmt->execute(['emp_id' => $employeeId]);
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $st = (string)($row['status'] ?? '');
+            $cnt = (int)($row['cnt'] ?? 0);
+            $counts['all'] += $cnt;
+            if (array_key_exists($st, $counts)) {
+                $counts[$st] = $cnt;
+            }
+        }
+
+        return $counts;
     }
 
     /**

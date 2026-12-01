@@ -8,6 +8,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 use App\Models\Position;
 use App\Models\Department;
@@ -33,12 +34,31 @@ class PositionController extends Controller
     public function index(): void
     {
         $deptFilter = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
-        $positions = $this->positionModel->getAll($deptFilter);
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-positions',
+            'base_url'         => '/hr/positions',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'department_name',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'                    => 'p.id',
+                'position_name'         => 'p.position_name',
+                'department_name'       => 'd.department_name',
+                'active_employee_count' => 'active_employee_count',
+            ],
+            'preserve_params'  => [
+                'dept_id' => $deptFilter,
+            ],
+        ]);
+
+        $dt = $this->positionModel->paginate($deptFilter, $dtState);
         $departments = $this->departmentModel->getAll();
 
         $this->view('positions.index', [
             'pageTitle'       => 'Job Positions Management',
-            'positions'       => $positions,
+            'positions'       => $dt['rows'],
+            'dt'              => $dt,
             'departments'     => $departments,
             'selectedDeptId'  => $deptFilter,
         ], 'hr');

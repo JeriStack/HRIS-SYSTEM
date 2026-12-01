@@ -21,6 +21,7 @@ use App\Services\TotpService;
 use App\Services\TrustedDeviceService;
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use PDO;
 use Throwable;
@@ -62,24 +63,87 @@ class AccountSecurityController extends Controller
 
         $role = strtolower((string)($user['role'] ?? 'employee'));
         $rawCookie = $this->trustedDevices->readCookieFromRequest();
-        $devices = $this->trustedDevices->listDevicesForDisplay($userId, $rawCookie);
+        $allDevices = $this->trustedDevices->listDevicesForDisplay($userId, $rawCookie);
         $activeCount = count(array_filter(
-            $devices,
+            $allDevices,
             static fn(array $d): bool => ($d['device_status'] ?? '') === 'active'
         ));
         $currentDevice = null;
-        foreach ($devices as $device) {
+        foreach ($allDevices as $device) {
             if (!empty($device['is_current_device']) && ($device['device_status'] ?? '') === 'active') {
                 $currentDevice = $device;
                 break;
             }
         }
 
+        $devicesState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'account-trusted-devices',
+            'base_url'         => '/account/security',
+            'fragment'         => 'trusted-devices',
+            'page_param'       => 'dev_page',
+            'per_page_param'   => 'dev_per_page',
+            'search_param'     => 'dev_q',
+            'sort_param'       => 'dev_sort',
+            'dir_param'        => 'dev_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'last_used_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'device_name'   => 'device_name',
+                'last_ip'       => 'last_ip',
+                'created_at'    => 'created_at',
+                'last_used_at'  => 'last_used_at',
+                'expires_at'    => 'expires_at',
+                'device_status' => 'device_status',
+            ],
+            'preserve_params'  => [
+                'evt_page'     => $_GET['evt_page'] ?? null,
+                'evt_per_page' => $_GET['evt_per_page'] ?? null,
+                'evt_q'        => $_GET['evt_q'] ?? null,
+                'evt_sort'     => $_GET['evt_sort'] ?? null,
+                'evt_dir'      => $_GET['evt_dir'] ?? null,
+            ],
+        ]);
+        $devicesDt = ServerDataTable::paginateArray(
+            $allDevices,
+            $devicesState,
+            ['device_name', 'browser_name', 'os_name', 'last_ip', 'device_status', 'revocation_reason']
+        );
+        $devices = $devicesDt['rows'];
+
         $trustDays = $this->trustedDevices->trustDaysForRole($role);
         $deviceConfig = (array)config('auth_devices', []);
         $stepUpReason = (new \App\Models\UserAuthSecurityState())->getRequiredStepUpReason($userId);
         $securityState = (new \App\Models\UserAuthSecurityState())->findByUserId($userId);
-        $recentEvents = $this->getRecentUserAuthEvents($userId);
+
+        $eventsState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'account-security-events',
+            'base_url'         => '/account/security',
+            'fragment'         => 'security-events',
+            'page_param'       => 'evt_page',
+            'per_page_param'   => 'evt_per_page',
+            'search_param'     => 'evt_q',
+            'sort_param'       => 'evt_sort',
+            'dir_param'        => 'evt_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at' => 'created_at',
+                'action'     => 'action',
+                'ip_address' => 'ip_address',
+                'status'     => 'status',
+            ],
+            'preserve_params'  => [
+                'dev_page'     => $_GET['dev_page'] ?? null,
+                'dev_per_page' => $_GET['dev_per_page'] ?? null,
+                'dev_q'        => $_GET['dev_q'] ?? null,
+                'dev_sort'     => $_GET['dev_sort'] ?? null,
+                'dev_dir'      => $_GET['dev_dir'] ?? null,
+            ],
+        ]);
+        $eventsDt = $this->paginateUserAuthEvents($userId, $eventsState);
+        $recentEvents = $eventsDt['rows'];
         $sessionUser = currentUser() ?? [];
 
         $totpEnabled = false;
@@ -104,6 +168,7 @@ class AccountSecurityController extends Controller
             'user'                     => $user,
             'role'                     => $role,
             'devices'                  => $devices,
+            'devicesDt'                => $devicesDt,
             'activeCount'              => $activeCount,
             'currentDevice'            => $currentDevice,
             'trustDays'                => $trustDays,
@@ -113,6 +178,7 @@ class AccountSecurityController extends Controller
             'stepUpReason'             => $stepUpReason,
             'securityState'            => $securityState,
             'recentEvents'             => $recentEvents,
+            'eventsDt'                 => $eventsDt,
             'loginAuthMethod'          => (string)($sessionUser['login_auth_method'] ?? 'email_otp'),
             'totpEnabled'              => $totpEnabled,
             'totpConfirmedAt'          => $totpConfirmedAt,
@@ -465,33 +531,43 @@ class AccountSecurityController extends Controller
     }
 
     /**
-     * Fetch recent safe authentication & trusted-device activity metadata for the owner only.
+     * Paginate safe authentication & trusted-device activity metadata for the owner only.
      *
-     * @return array<int, array<string, mixed>>
+     * @param int                  $userId
+     * @param array<string, mixed> $dtState
+     * @return array<string, mixed>
      */
-    private function getRecentUserAuthEvents(int $userId): array
+    private function paginateUserAuthEvents(int $userId, array $dtState): array
     {
         try {
             $pdo = Database::getInstance()->getConnection();
-            $stmt = $pdo->prepare("
-                SELECT action, description, status, ip_address, created_at
-                FROM activity_logs
-                WHERE user_id = :user_id
-                  AND (
-                      action LIKE 'AUTH_%'
-                      OR action LIKE 'OTP_%'
-                      OR action LIKE 'TOTP_%'
-                      OR action LIKE 'STEP_UP_%'
-                      OR action = 'ADMIN_ACCOUNT_UPDATED'
-                  )
-                ORDER BY created_at DESC, id DESC
-                LIMIT 15
-            ");
-            $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
-            $stmt->execute();
-            return $stmt->fetchAll();
+            $where = [
+                'user_id = :user_id',
+                "(action LIKE 'AUTH_%' OR action LIKE 'OTP_%' OR action LIKE 'TOTP_%' OR action LIKE 'STEP_UP_%' OR action = 'ADMIN_ACCOUNT_UPDATED')",
+            ];
+            $params = ['user_id' => $userId];
+
+            $search = trim((string)($dtState['search'] ?? ''));
+            if ($search !== '') {
+                $term = '%' . $search . '%';
+                $where[] = "(action LIKE :es1 OR COALESCE(description, '') LIKE :es2 OR COALESCE(ip_address, '') LIKE :es3 OR COALESCE(status, '') LIKE :es4)";
+                $params['es1'] = $term;
+                $params['es2'] = $term;
+                $params['es3'] = $term;
+                $params['es4'] = $term;
+            }
+
+            $fromWhere = 'FROM activity_logs WHERE ' . implode(' AND ', $where);
+            return ServerDataTable::paginateSql(
+                $pdo,
+                "SELECT COUNT(id) {$fromWhere}",
+                "SELECT action, description, status, ip_address, created_at {$fromWhere}",
+                $params,
+                $dtState,
+                'created_at DESC, id DESC'
+            );
         } catch (Throwable) {
-            return [];
+            return ServerDataTable::wrapPaginated([], 0, $dtState);
         }
     }
 

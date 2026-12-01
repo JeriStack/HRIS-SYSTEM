@@ -19,6 +19,7 @@ use Core\Controller;
 use Core\Database;
 use Core\Permission;
 use Core\PermissionRegistry;
+use Core\ServerDataTable;
 use Core\Session;
 use InvalidArgumentException;
 use PDO;
@@ -190,54 +191,172 @@ class AdminController extends Controller
         $groupedPermissions = PermissionRegistry::getPermissionsByModule();
         $rolePermissionsMap = $authService->getRolePermissionsMap();
 
-        // Query user accounts with profile and organizational metadata for User Access Management
+        $usersRoleFilter = strtolower(trim((string)($_GET['users_role'] ?? '')));
+        if (!in_array($usersRoleFilter, ['admin', 'hr', 'employee'], true)) {
+            $usersRoleFilter = '';
+        }
+        $usersStatusFilter = trim((string)($_GET['users_status'] ?? ''));
+        if (!in_array($usersStatusFilter, ['Active', 'Inactive'], true)) {
+            $usersStatusFilter = '';
+        }
+
+        $usersState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-role-users',
+            'base_url'         => '/admin/roles',
+            'page_param'       => 'users_page',
+            'per_page_param'   => 'users_per_page',
+            'search_param'     => 'users_q',
+            'sort_param'       => 'users_sort',
+            'dir_param'        => 'users_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'       => 'u.id',
+                'username' => 'u.username',
+                'email'    => 'u.email',
+                'role'     => 'u.role',
+                'status'   => 'u.status',
+            ],
+            'preserve_params'  => [
+                'tab'          => 'users',
+                'users_role'   => $usersRoleFilter,
+                'users_status' => $usersStatusFilter,
+            ],
+        ]);
+
+        $auditRoleFilter = strtolower(trim((string)($_GET['audit_role'] ?? '')));
+        if (!in_array($auditRoleFilter, ['hr', 'employee', 'admin'], true)) {
+            $auditRoleFilter = '';
+        }
+        $auditActionFilter = strtoupper(trim((string)($_GET['audit_action'] ?? '')));
+        if (!in_array($auditActionFilter, ['GRANTED', 'REVOKED'], true)) {
+            $auditActionFilter = '';
+        }
+
+        $auditState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-role-audit',
+            'base_url'         => '/admin/roles',
+            'page_param'       => 'audit_page',
+            'per_page_param'   => 'audit_per_page',
+            'search_param'     => 'audit_q',
+            'sort_param'       => 'audit_sort',
+            'dir_param'        => 'audit_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at'      => 'pal.created_at',
+                'actor_username'  => 'u.username',
+                'target_role'     => 'r.name',
+                'permission_name' => 'p.name',
+                'action'          => 'pal.action',
+                'ip_address'      => 'pal.ip_address',
+            ],
+            'preserve_params'  => [
+                'tab'          => 'audit',
+                'audit_role'   => $auditRoleFilter,
+                'audit_action' => $auditActionFilter,
+            ],
+        ]);
+
+        $usersDt = ServerDataTable::wrapPaginated([], 0, $usersState);
+        $auditDt = ServerDataTable::wrapPaginated([], 0, $auditState);
         $userAccessList = [];
         $recentAuditLogs = [];
         $pdo = $this->getPdo();
         if ($pdo !== null) {
             try {
-                $stmtUsers = $pdo->query("
-                    SELECT 
-                        u.id,
-                        u.username,
-                        u.email,
-                        u.role,
-                        u.status,
-                        u.created_at,
-                        e.first_name,
-                        e.last_name,
-                        e.employee_no,
-                        d.department_name,
-                        pos.position_name
+                $uWhere = ['1=1'];
+                $uParams = [];
+                if ($usersRoleFilter !== '') {
+                    $uWhere[] = 'u.role = :urole';
+                    $uParams['urole'] = $usersRoleFilter;
+                }
+                if ($usersStatusFilter !== '') {
+                    $uWhere[] = 'u.status = :ustatus';
+                    $uParams['ustatus'] = $usersStatusFilter;
+                }
+                $uSearch = trim((string)($usersState['search'] ?? ''));
+                if ($uSearch !== '') {
+                    $uTerm = '%' . $uSearch . '%';
+                    $uWhere[] = "(
+                        u.username LIKE :us1 OR
+                        COALESCE(u.email, '') LIKE :us2 OR
+                        COALESCE(e.first_name, '') LIKE :us3 OR
+                        COALESCE(e.last_name, '') LIKE :us4 OR
+                        CONCAT(COALESCE(e.first_name, ''), ' ', COALESCE(e.last_name, '')) LIKE :us5 OR
+                        COALESCE(e.employee_no, '') LIKE :us6
+                    )";
+                    for ($i = 1; $i <= 6; $i++) {
+                        $uParams['us' . $i] = $uTerm;
+                    }
+                }
+                $uFrom = "
                     FROM users u
                     LEFT JOIN employees e ON u.employee_id = e.id
                     LEFT JOIN departments d ON e.department_id = d.id
                     LEFT JOIN positions pos ON e.position_id = pos.id
-                    ORDER BY u.id ASC
-                ");
-                $userAccessList = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
+                    WHERE " . implode(' AND ', $uWhere);
+
+                $usersDt = ServerDataTable::paginateSql(
+                    $pdo,
+                    "SELECT COUNT(u.id) {$uFrom}",
+                    "SELECT u.id, u.username, u.email, u.role, u.status, u.created_at,
+                            e.first_name, e.last_name, e.employee_no, d.department_name, pos.position_name
+                     {$uFrom}",
+                    $uParams,
+                    $usersState,
+                    'u.id ASC'
+                );
+                $userAccessList = $usersDt['rows'];
             } catch (Throwable) {
                 $userAccessList = [];
             }
 
             try {
-                $stmt = $pdo->query("
-                    SELECT 
-                        pal.*,
-                        u.username AS actor_username,
-                        r.name AS target_role_name,
-                        r.slug AS target_role_slug,
-                        p.name AS permission_name,
-                        p.slug AS permission_slug,
-                        p.module AS permission_module
+                $aWhere = ['1=1'];
+                $aParams = [];
+                if ($auditRoleFilter !== '') {
+                    $aWhere[] = 'LOWER(COALESCE(r.slug, "")) = :arole';
+                    $aParams['arole'] = $auditRoleFilter;
+                }
+                if ($auditActionFilter !== '') {
+                    $aWhere[] = 'UPPER(pal.action) = :aaction';
+                    $aParams['aaction'] = $auditActionFilter;
+                }
+                $aSearch = trim((string)($auditState['search'] ?? ''));
+                if ($aSearch !== '') {
+                    $aTerm = '%' . $aSearch . '%';
+                    $aWhere[] = "(
+                        COALESCE(u.username, '') LIKE :as1 OR
+                        COALESCE(p.name, '') LIKE :as2 OR
+                        COALESCE(p.slug, '') LIKE :as3 OR
+                        COALESCE(pal.ip_address, '') LIKE :as4 OR
+                        COALESCE(r.name, '') LIKE :as5
+                    )";
+                    for ($i = 1; $i <= 5; $i++) {
+                        $aParams['as' . $i] = $aTerm;
+                    }
+                }
+                $aFrom = "
                     FROM permission_audit_logs pal
                     LEFT JOIN users u ON pal.actor_user_id = u.id
                     LEFT JOIN roles r ON pal.target_role_id = r.id
                     LEFT JOIN permissions p ON pal.permission_id = p.id
-                    ORDER BY pal.id DESC
-                    LIMIT 50
-                ");
-                $recentAuditLogs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                    WHERE " . implode(' AND ', $aWhere);
+
+                $auditDt = ServerDataTable::paginateSql(
+                    $pdo,
+                    "SELECT COUNT(pal.id) {$aFrom}",
+                    "SELECT pal.*, u.username AS actor_username, r.name AS target_role_name, r.slug AS target_role_slug,
+                            p.name AS permission_name, p.slug AS permission_slug, p.module AS permission_module
+                     {$aFrom}",
+                    $aParams,
+                    $auditState,
+                    'pal.id DESC'
+                );
+                $recentAuditLogs = $auditDt['rows'];
             } catch (Throwable) {
                 $recentAuditLogs = [];
             }
@@ -250,6 +369,12 @@ class AdminController extends Controller
             'rolePermissionsMap' => $rolePermissionsMap,
             'recentAuditLogs'    => $recentAuditLogs,
             'userAccessList'     => $userAccessList,
+            'usersDt'            => $usersDt,
+            'auditDt'            => $auditDt,
+            'usersRoleFilter'    => $usersRoleFilter,
+            'usersStatusFilter'  => $usersStatusFilter,
+            'auditRoleFilter'    => $auditRoleFilter,
+            'auditActionFilter'  => $auditActionFilter,
             // Retain backward-compatible view variables
             'roles'              => Permission::VALID_ROLES,
             'permissions'        => Permission::getAllCapabilities(),
@@ -315,33 +440,114 @@ class AdminController extends Controller
      */
     public function provisioning(): void
     {
-        $activeAdmins = $this->getPdo()->query("
-            SELECT u.id, u.username, u.email, u.status, u.created_at, e.first_name, e.last_name
-            FROM users u
-            LEFT JOIN employees e ON u.employee_id = e.id
-            WHERE u.role = 'admin'
-            ORDER BY u.id ASC
-        ")->fetchAll(PDO::FETCH_ASSOC);
+        $pdo = $this->getPdo();
+        $activeAdminCount = (int)$pdo->query("
+            SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'Active'
+        ")->fetchColumn();
 
-        $adminAuditLogs = $this->getPdo()->query("
-            SELECT a.*, u.username
-            FROM activity_logs a
-            LEFT JOIN users u ON a.user_id = u.id
-            WHERE a.action LIKE '%ADMIN%' OR a.action LIKE '%ROLE%'
-            ORDER BY a.id DESC
-            LIMIT 10
-        ")->fetchAll(PDO::FETCH_ASSOC);
+        $adminState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-accounts',
+            'base_url'         => '/admin/provisioning',
+            'page_param'       => 'admin_page',
+            'per_page_param'   => 'admin_per_page',
+            'search_param'     => 'admin_q',
+            'sort_param'       => 'admin_sort',
+            'dir_param'        => 'admin_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'         => 'u.id',
+                'username'   => 'u.username',
+                'email'      => 'u.email',
+                'status'     => 'u.status',
+                'created_at' => 'u.created_at',
+            ],
+            'preserve_params'  => [
+                'log_page'     => $_GET['log_page'] ?? null,
+                'log_per_page' => $_GET['log_per_page'] ?? null,
+                'log_q'        => $_GET['log_q'] ?? null,
+                'log_sort'     => $_GET['log_sort'] ?? null,
+                'log_dir'      => $_GET['log_dir'] ?? null,
+            ],
+        ]);
 
-        $activeAdminCount = count(array_filter(
-            $activeAdmins,
-            static fn(array $a): bool => strcasecmp((string)($a['status'] ?? ''), 'Active') === 0
-        ));
+        $aWhere = ["u.role = 'admin'"];
+        $aParams = [];
+        $aSearch = trim((string)($adminState['search'] ?? ''));
+        if ($aSearch !== '') {
+            $aTerm = '%' . $aSearch . '%';
+            $aWhere[] = "(u.username LIKE :as1 OR COALESCE(u.email, '') LIKE :as2 OR COALESCE(e.first_name, '') LIKE :as3 OR COALESCE(e.last_name, '') LIKE :as4)";
+            $aParams['as1'] = $aTerm;
+            $aParams['as2'] = $aTerm;
+            $aParams['as3'] = $aTerm;
+            $aParams['as4'] = $aTerm;
+        }
+        $aFrom = "FROM users u LEFT JOIN employees e ON u.employee_id = e.id WHERE " . implode(' AND ', $aWhere);
+        $adminsDt = ServerDataTable::paginateSql(
+            $pdo,
+            "SELECT COUNT(u.id) {$aFrom}",
+            "SELECT u.id, u.username, u.email, u.status, u.created_at, e.first_name, e.last_name {$aFrom}",
+            $aParams,
+            $adminState,
+            'u.id ASC'
+        );
+
+        $logState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-prov-logs',
+            'base_url'         => '/admin/provisioning',
+            'fragment'         => 'provisioning-audit',
+            'page_param'       => 'log_page',
+            'per_page_param'   => 'log_per_page',
+            'search_param'     => 'log_q',
+            'sort_param'       => 'log_sort',
+            'dir_param'        => 'log_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'username'   => 'u.username',
+                'action'     => 'a.action',
+                'ip_address' => 'a.ip_address',
+                'created_at' => 'a.created_at',
+            ],
+            'preserve_params'  => [
+                'admin_page'     => $_GET['admin_page'] ?? null,
+                'admin_per_page' => $_GET['admin_per_page'] ?? null,
+                'admin_q'        => $_GET['admin_q'] ?? null,
+                'admin_sort'     => $_GET['admin_sort'] ?? null,
+                'admin_dir'      => $_GET['admin_dir'] ?? null,
+            ],
+        ]);
+
+        $lWhere = ["(a.action LIKE '%ADMIN%' OR a.action LIKE '%ROLE%')"];
+        $lParams = [];
+        $lSearch = trim((string)($logState['search'] ?? ''));
+        if ($lSearch !== '') {
+            $lTerm = '%' . $lSearch . '%';
+            $lWhere[] = "(COALESCE(u.username, '') LIKE :ls1 OR a.action LIKE :ls2 OR COALESCE(a.description, '') LIKE :ls3 OR COALESCE(a.ip_address, '') LIKE :ls4)";
+            $lParams['ls1'] = $lTerm;
+            $lParams['ls2'] = $lTerm;
+            $lParams['ls3'] = $lTerm;
+            $lParams['ls4'] = $lTerm;
+        }
+        $lFrom = "FROM activity_logs a LEFT JOIN users u ON a.user_id = u.id WHERE " . implode(' AND ', $lWhere);
+        $logsDt = ServerDataTable::paginateSql(
+            $pdo,
+            "SELECT COUNT(a.id) {$lFrom}",
+            "SELECT a.*, u.username {$lFrom}",
+            $lParams,
+            $logState,
+            'a.id DESC'
+        );
 
         $this->view('admin.provisioning', [
-            'pageTitle'       => 'Admin Provisioning',
-            'activeAdmins'    => $activeAdmins,
-            'adminCount'      => $activeAdminCount,
-            'adminAuditLogs'  => $adminAuditLogs,
+            'pageTitle'      => 'Admin Provisioning',
+            'activeAdmins'   => $adminsDt['rows'],
+            'adminsDt'       => $adminsDt,
+            'adminCount'     => $activeAdminCount,
+            'adminAuditLogs' => $logsDt['rows'],
+            'logsDt'         => $logsDt,
         ], 'hr');
     }
 
@@ -351,42 +557,61 @@ class AdminController extends Controller
      */
     public function securityEvents(): void
     {
-        $filter = trim($_GET['filter'] ?? '');
-        $sql = "
-            SELECT a.*, u.username, u.role
-            FROM activity_logs a
-            LEFT JOIN users u ON a.user_id = u.id
-            WHERE (
-                a.action LIKE '%AUTH%'
-                OR a.action LIKE '%LOGIN%'
-                OR a.action LIKE '%OTP%'
-                OR a.action LIKE '%MFA%'
-                OR a.action LIKE '%TOTP%'
-                OR a.action LIKE '%LOCKOUT%'
-                OR a.action LIKE '%ROLE%'
-                OR a.action LIKE '%SECURITY%'
-                OR a.action LIKE '%PASSWORD_RESET%'
-                OR a.action LIKE '%STEP_UP%'
-                OR a.action LIKE '%ADMIN_ACCOUNT%'
-                OR a.action LIKE '%TRUSTED_DEVICE%'
-            )
-        ";
-        if ($filter !== '') {
-            $sql .= " AND (a.action LIKE :filter OR a.description LIKE :filter OR u.username LIKE :filter OR a.ip_address LIKE :filter)";
-        }
-        $sql .= " ORDER BY a.id DESC LIMIT 100";
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-security-events',
+            'base_url'         => '/admin/security/events',
+            'search_param'     => 'filter',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'username'   => 'u.username',
+                'action'     => 'a.action',
+                'ip_address' => 'a.ip_address',
+                'created_at' => 'a.created_at',
+            ],
+        ]);
+        $filter = (string)$dtState['search'];
 
-        $stmt = $this->getPdo()->prepare($sql);
+        $where = ["(
+            a.action LIKE '%AUTH%'
+            OR a.action LIKE '%LOGIN%'
+            OR a.action LIKE '%OTP%'
+            OR a.action LIKE '%MFA%'
+            OR a.action LIKE '%TOTP%'
+            OR a.action LIKE '%LOCKOUT%'
+            OR a.action LIKE '%ROLE%'
+            OR a.action LIKE '%SECURITY%'
+            OR a.action LIKE '%PASSWORD_RESET%'
+            OR a.action LIKE '%STEP_UP%'
+            OR a.action LIKE '%ADMIN_ACCOUNT%'
+            OR a.action LIKE '%TRUSTED_DEVICE%'
+        )"];
+        $params = [];
         if ($filter !== '') {
-            $stmt->bindValue(':filter', "%{$filter}%");
+            $term = "%{$filter}%";
+            $where[] = "(a.action LIKE :f1 OR COALESCE(a.description, '') LIKE :f2 OR COALESCE(u.username, '') LIKE :f3 OR COALESCE(a.ip_address, '') LIKE :f4)";
+            $params['f1'] = $term;
+            $params['f2'] = $term;
+            $params['f3'] = $term;
+            $params['f4'] = $term;
         }
-        $stmt->execute();
-        $securityEvents = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $fromJoins = "FROM activity_logs a LEFT JOIN users u ON a.user_id = u.id WHERE " . implode(' AND ', $where);
+        $dt = ServerDataTable::paginateSql(
+            $this->getPdo(),
+            "SELECT COUNT(a.id) {$fromJoins}",
+            "SELECT a.*, u.username, u.role {$fromJoins}",
+            $params,
+            $dtState,
+            'a.id DESC'
+        );
 
         $this->view('admin.security_events', [
-            'pageTitle'       => 'Security Events',
-            'securityEvents'  => $securityEvents,
-            'filter'          => $filter,
+            'pageTitle'      => 'Security Events',
+            'securityEvents' => $dt['rows'],
+            'dt'             => $dt,
+            'filter'         => $filter,
         ], 'hr');
     }
 

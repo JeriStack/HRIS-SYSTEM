@@ -342,9 +342,12 @@ class AuditService
      * Retrieve filtered audit logs with actor and employee profile details.
      *
      * @param array<string, mixed> $filters
+     * @param int                  $limit
+     * @param int                  $offset
+     * @param string               $orderBy Strictly allowlisted SQL ORDER BY expression
      * @return array<int, array<string, mixed>>
      */
-    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0): array
+    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0, string $orderBy = 'a.id DESC'): array
     {
         $pdo = $this->getPdo();
         if ($pdo === null) {
@@ -424,7 +427,18 @@ class AuditService
             $params['entity_id'] = trim((string)$filters['entity_id']);
         }
 
-        $sql .= " ORDER BY a.id DESC LIMIT " . (int)$limit . " OFFSET " . (int)$offset;
+        $allowedOrderExprs = [
+            'a.id DESC', 'a.id ASC',
+            'a.created_at DESC', 'a.created_at ASC',
+            'u.username DESC', 'u.username ASC',
+            'a.action DESC', 'a.action ASC',
+            'a.category DESC', 'a.category ASC',
+            'a.entity_type DESC', 'a.entity_type ASC',
+            'a.status DESC', 'a.status ASC',
+            'a.ip_address DESC', 'a.ip_address ASC',
+        ];
+        $safeOrder = in_array($orderBy, $allowedOrderExprs, true) ? $orderBy : 'a.id DESC';
+        $sql .= " ORDER BY {$safeOrder} LIMIT " . (int)$limit . " OFFSET " . (int)$offset;
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);

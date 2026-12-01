@@ -127,7 +127,8 @@ $roleDisplay = strtoupper($role);
     </div>
 
     <!-- Trusted Devices Table Card -->
-    <section class="card security-section-card" aria-labelledby="trustedDevicesHeading">
+    <?php $devicesDt = $devicesDt ?? []; $eventsDt = $eventsDt ?? []; ?>
+    <section class="card security-section-card" id="trusted-devices" data-server-datatable="account-trusted-devices" aria-labelledby="trustedDevicesHeading">
         <div class="card-header security-card-header">
             <div class="security-card-title-wrap">
                 <h2 class="card-title" id="trustedDevicesHeading">
@@ -151,7 +152,7 @@ $roleDisplay = strtoupper($role);
         </div>
 
         <div class="card-body security-table-card-body">
-            <?php if (empty($devices)): ?>
+            <?php if (empty($devices) && empty($devicesDt['search'])): ?>
                 <div class="security-empty-state">
                     <div class="security-empty-icon" aria-hidden="true"><?= icon('shield', 28) ?></div>
                     <h3>No trusted browsers registered yet</h3>
@@ -160,20 +161,24 @@ $roleDisplay = strtoupper($role);
                     </p>
                 </div>
             <?php else: ?>
+                <?php $dt = $devicesDt; $dtSearchPlaceholder = 'Search browser, OS, IP, or status...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
                 <div class="security-table-wrap" tabindex="0" role="region" aria-labelledby="trustedDevicesHeading">
                     <table class="table security-devices-table">
                         <thead>
                             <tr>
-                                <th>Browser &amp; OS</th>
-                                <th>Last Known IP</th>
-                                <th>Trusted On</th>
-                                <th>Last Used</th>
-                                <th>Expires</th>
-                                <th>Status</th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'device_name') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'device_name', 'Browser & OS') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'last_ip') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'last_ip', 'Last Known IP') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'created_at', 'Trusted On') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'last_used_at') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'last_used_at', 'Last Used') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'expires_at') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'expires_at', 'Expires') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($devicesDt, 'device_status') ?>"><?= \Core\ServerDataTable::sortHeader($devicesDt, 'device_status', 'Status') ?></th>
                                 <th class="security-col-action">Action</th>
                             </tr>
                         </thead>
                         <tbody>
+                            <?php if (empty($devices)): ?>
+                                <tr><td colspan="7" class="text-center text-muted" style="padding: 1.5rem;">No matching trusted devices found.</td></tr>
+                            <?php endif; ?>
                             <?php foreach ($devices as $dev): ?>
                                 <?php
                                 $status = (string)($dev['device_status'] ?? 'active');
@@ -243,6 +248,7 @@ $roleDisplay = strtoupper($role);
                         </tbody>
                     </table>
                 </div>
+                <?php $dt = $devicesDt; $dtLabel = 'trusted devices'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
             <?php endif; ?>
         </div>
     </section>
@@ -406,7 +412,7 @@ $roleDisplay = strtoupper($role);
     </section>
 
     <!-- User-Scoped Recent Auth Telemetry -->
-    <section class="card security-section-card" aria-labelledby="recentAuthHeading">
+    <section class="card security-section-card" id="security-events" data-server-datatable="account-security-events" aria-labelledby="recentAuthHeading">
         <div class="card-header">
             <h2 class="card-title" id="recentAuthHeading">
                 <span aria-hidden="true"><?= icon('activity', 18) ?></span>
@@ -415,23 +421,27 @@ $roleDisplay = strtoupper($role);
             <span class="security-card-subtitle">Metadata scoped strictly to your account (no tokens or verification codes recorded).</span>
         </div>
         <div class="card-body security-table-card-body">
-            <?php if (empty($recentEvents)): ?>
+            <?php if (empty($recentEvents) && empty($eventsDt['search'])): ?>
                 <div class="security-empty-state security-empty-compact">
                     <p>No recent authentication or trusted-device audit events recorded yet.</p>
                 </div>
             <?php else: ?>
+                <?php $dt = $eventsDt; $dtSearchPlaceholder = 'Search event, summary, IP, or outcome...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
                 <div class="security-table-wrap" tabindex="0" role="region" aria-labelledby="recentAuthHeading">
                     <table class="table security-events-table">
                         <thead>
                             <tr>
-                                <th>Date &amp; Time</th>
-                                <th>Event</th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($eventsDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($eventsDt, 'created_at', 'Date & Time') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($eventsDt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($eventsDt, 'action', 'Event') ?></th>
                                 <th>Summary</th>
-                                <th>IP Address</th>
-                                <th>Outcome</th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($eventsDt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($eventsDt, 'ip_address', 'IP Address') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($eventsDt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($eventsDt, 'status', 'Outcome') ?></th>
                             </tr>
                         </thead>
                         <tbody>
+                            <?php if (empty($recentEvents)): ?>
+                                <tr><td colspan="5" class="text-center text-muted" style="padding: 1.5rem;">No matching security events found.</td></tr>
+                            <?php endif; ?>
                             <?php foreach ($recentEvents as $event): ?>
                                 <?php
                                 $outcome = strtoupper((string)($event['status'] ?? 'INFO'));
@@ -455,6 +465,7 @@ $roleDisplay = strtoupper($role);
                         </tbody>
                     </table>
                 </div>
+                <?php $dt = $eventsDt; $dtLabel = 'security events'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
             <?php endif; ?>
         </div>
     </section>

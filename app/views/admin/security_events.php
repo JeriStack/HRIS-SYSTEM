@@ -22,14 +22,23 @@
     </div>
 </div>
 
+<?php $dt = $dt ?? []; ?>
+<div data-server-datatable="admin-security-events">
 <!-- Search & Filter Card -->
 <div class="card" style="margin-bottom: var(--space-6);">
     <div class="card-body" style="padding: 1rem 1.25rem;">
-        <form method="GET" action="<?= url('/admin/security/events') ?>" style="display: flex; gap: 0.75rem; align-items: center; margin: 0;">
-            <input type="text" name="filter" value="<?= e($filter ?? '') ?>" placeholder="Filter by event type, username, or IP address..." class="form-control" style="flex: 1;">
+        <form method="GET" action="<?= url('/admin/security/events') ?>" data-dt-form style="display: flex; gap: 0.75rem; align-items: center; margin: 0;">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
+            <input type="search" name="filter" value="<?= e($filter ?? '') ?>" data-dt-search placeholder="Filter by event type, username, or IP address..." class="form-control" style="flex: 1;">
             <button type="submit" class="btn btn-primary btn-sm">Search Events</button>
             <?php if (!empty($filter)): ?>
-                <a href="<?= url('/admin/security/events') ?>" class="btn btn-secondary btn-sm">Clear</a>
+                <a href="<?= url('/admin/security/events') ?>" data-dt-link class="btn btn-secondary btn-sm">Clear</a>
             <?php endif; ?>
         </form>
     </div>
@@ -40,7 +49,7 @@
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
         <div>
             <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;">Security Telemetry Trail</h2>
-            <span style="font-size: 0.8125rem; color: var(--color-text-muted);">Displaying latest <?= count($securityEvents) ?> security events recorded.</span>
+            <span style="font-size: 0.8125rem; color: var(--color-text-muted);"><?= number_format((int)($dt['total'] ?? count($securityEvents))) ?> security event(s) recorded.</span>
         </div>
         <span class="badge badge-neutral" style="font-family: var(--font-mono);">FAIL-SAFE AUDITING</span>
     </div>
@@ -48,11 +57,11 @@
         <table class="table table-hover" aria-label="Security Events">
             <thead>
                 <tr>
-                    <th style="width: 160px;">Operator / Identity</th>
-                    <th style="width: 220px;">Security Event</th>
+                    <th style="width: 160px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'username') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'username', 'Operator / Identity') ?></th>
+                    <th style="width: 220px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'action', 'Security Event') ?></th>
                     <th>Event Description / Payload</th>
-                    <th style="width: 140px;">IP Address</th>
-                    <th style="width: 140px;">Timestamp</th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ip_address', 'IP Address') ?></th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Timestamp') ?></th>
                 </tr>
             </thead>
             <tbody>
@@ -93,5 +102,7 @@
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'security events'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>
 

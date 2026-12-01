@@ -2,7 +2,9 @@
 /**
  * HR Leave Classifications & Philippine Statutory Policy Console
  */
+use Core\ServerDataTable;
 $selectedStatus = (string)($selectedStatus ?? '');
+$dt = $dt ?? [];
 ?>
 <div class="page-header">
     <div class="page-title-group">
@@ -33,21 +35,22 @@ $selectedStatus = (string)($selectedStatus ?? '');
     </div>
 </div>
 
-<div class="card">
+<div class="card" data-server-datatable="hr-leave-types">
     <div class="card-header">
-        <h2 class="card-title">Configured Leave Classifications (<?= count($leaveTypes ?? []) ?>)</h2>
+        <h2 class="card-title">Configured Leave Classifications (<?= (int)($dt['total'] ?? count($leaveTypes ?? [])) ?>)</h2>
     </div>
+    <?php $dtSearchPlaceholder = 'Search leave classifications, code, or legal reference...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-wrapper">
         <table class="table table-hover" aria-label="Leave Types Table">
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>Classification Name</th>
-                    <th>Category &amp; Model</th>
-                    <th>Default Quota &amp; Unit</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'id') ?>"><?= ServerDataTable::sortHeader($dt, 'id', 'ID') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'leave_name') ?>"><?= ServerDataTable::sortHeader($dt, 'leave_name', 'Classification Name') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'classification') ?>"><?= ServerDataTable::sortHeader($dt, 'classification', 'Category & Model') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'default_days') ?>"><?= ServerDataTable::sortHeader($dt, 'default_days', 'Default Quota & Unit') ?></th>
                     <th>Policy Flags &amp; Legal Ref</th>
                     <th>Usage</th>
-                    <th>Status</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'status') ?>"><?= ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
                     <th class="text-right">Actions</th>
                 </tr>
             </thead>
@@ -122,4 +125,5 @@ $selectedStatus = (string)($selectedStatus ?? '');
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'leave classifications'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

@@ -53,7 +53,7 @@
     <div class="stat-card">
         <div class="stat-info">
             <span class="stat-label">Operating Divisions</span>
-            <span class="stat-value"><?= count($deptDistribution) ?></span>
+            <span class="stat-value"><?= (int)($totalDivisions ?? count($deptDistribution)) ?></span>
             <span class="stat-subtext">Registered Departments</span>
         </div>
         <div class="stat-icon-wrapper icon-teal" aria-hidden="true">🏢</div>
@@ -61,19 +61,21 @@
 </div>
 
 <!-- Report Table 1: Department Workforce Distribution -->
-<div class="card" style="margin-bottom: var(--space-6);">
+<?php $deptDt = $deptDt ?? []; $leaveDt = $leaveDt ?? []; ?>
+<div class="card" id="dept-distribution" data-server-datatable="report-overview-depts" style="margin-bottom: var(--space-6);">
     <div class="card-header">
-        <h2 class="card-title"><span>🏢</span> Department Headcount & Distribution</h2>
+        <h2 class="card-title"><span>🏢</span> Department Headcount &amp; Distribution</h2>
         <span style="font-size: 0.8125rem; color: var(--color-text-muted);">Real-time Database Aggregation</span>
     </div>
+    <?php $dt = $deptDt; $dtSearchPlaceholder = 'Search departments...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="table table-hover" aria-label="Department Headcount Distribution Table">
             <thead>
                 <tr>
-                    <th>Department Name</th>
-                    <th>Total Employees</th>
-                    <th>Active Personnel</th>
-                    <th>Inactive / On Leave</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($deptDt, 'department_name') ?>"><?= \Core\ServerDataTable::sortHeader($deptDt, 'department_name', 'Department Name') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($deptDt, 'employee_count') ?>"><?= \Core\ServerDataTable::sortHeader($deptDt, 'employee_count', 'Total Employees') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($deptDt, 'active_count') ?>"><?= \Core\ServerDataTable::sortHeader($deptDt, 'active_count', 'Active Personnel') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($deptDt, 'inactive_count') ?>"><?= \Core\ServerDataTable::sortHeader($deptDt, 'inactive_count', 'Inactive / On Leave') ?></th>
                     <th>Workforce Share</th>
                 </tr>
             </thead>
@@ -119,23 +121,25 @@
             </tbody>
         </table>
     </div>
+    <?php $dt = $deptDt; $dtLabel = 'departments'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>
 
 <!-- Report Table 2: Leave Utilization by Classification -->
-<div class="card">
+<div class="card" id="leave-utilization" data-server-datatable="report-overview-leaves">
     <div class="card-header">
         <h2 class="card-title"><span>📊</span> Leave Utilization by Classification</h2>
         <span style="font-size: 0.8125rem; color: var(--color-text-muted);">Approved Days vs Pending Requests</span>
     </div>
+    <?php $dt = $leaveDt; $dtSearchPlaceholder = 'Search leave classifications...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="table table-hover" aria-label="Leave Utilization Analysis Table">
             <thead>
                 <tr>
-                    <th>Leave Classification</th>
-                    <th>Annual Default Quota</th>
-                    <th>Approved Days Consumed</th>
-                    <th>Total Requests Processed</th>
-                    <th>Pending Review</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($leaveDt, 'leave_name') ?>"><?= \Core\ServerDataTable::sortHeader($leaveDt, 'leave_name', 'Leave Classification') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($leaveDt, 'default_days') ?>"><?= \Core\ServerDataTable::sortHeader($leaveDt, 'default_days', 'Annual Default Quota') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($leaveDt, 'approved_days') ?>"><?= \Core\ServerDataTable::sortHeader($leaveDt, 'approved_days', 'Approved Days Consumed') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($leaveDt, 'total_requests') ?>"><?= \Core\ServerDataTable::sortHeader($leaveDt, 'total_requests', 'Total Requests Processed') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($leaveDt, 'pending_requests') ?>"><?= \Core\ServerDataTable::sortHeader($leaveDt, 'pending_requests', 'Pending Review') ?></th>
                 </tr>
             </thead>
             <tbody>
@@ -175,4 +179,5 @@
             </tbody>
         </table>
     </div>
+    <?php $dt = $leaveDt; $dtLabel = 'leave classifications'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

@@ -8,6 +8,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 use App\Models\Department;
 use App\Models\User;
@@ -29,11 +30,26 @@ class DepartmentController extends Controller
      */
     public function index(): void
     {
-        $departments = $this->departmentModel->getAll();
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-departments',
+            'base_url'         => '/hr/departments',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'department_name',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'                    => 'd.id',
+                'department_name'       => 'd.department_name',
+                'position_count'        => 'position_count',
+                'active_employee_count' => 'active_employee_count',
+            ],
+        ]);
+
+        $dt = $this->departmentModel->paginate($dtState);
 
         $this->view('departments.index', [
             'pageTitle'   => 'Departments Management',
-            'departments' => $departments,
+            'departments' => $dt['rows'],
+            'dt'          => $dt,
         ], 'hr');
     }
 

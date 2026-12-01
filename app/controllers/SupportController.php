@@ -16,6 +16,7 @@ use App\Services\SupportAttachmentService;
 use App\Services\SupportWorkflowService;
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use InvalidArgumentException;
 use PDO;
@@ -96,11 +97,37 @@ class SupportController extends Controller
         }
         unset($row);
 
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'emp-support-tickets',
+            'base_url'         => '/support',
+            'search_param'     => 'search',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'last_activity_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'ticket_ref'       => 'ticket_ref',
+                'category'         => 'category',
+                'subject'          => 'subject',
+                'created_at'       => 'created_at',
+                'status'           => 'status',
+                'last_activity_at' => 'last_activity_at',
+            ],
+            'preserve_params'  => [
+                'category'     => $filters['category'],
+                'status'       => $filters['status'],
+                'request_type' => $filters['request_type'],
+            ],
+        ]);
+        $dt = ServerDataTable::paginateArray($ticketRows, array_merge($dtState, ['search' => '']));
+        $dt['search'] = $dtState['search'];
+        $ticketRows = $dt['rows'];
+
         $openCount = $empId > 0 ? $this->tickets->countOpenByEmployee($empId) : 0;
 
         $this->view('support.index', [
             'pageTitle'               => 'Help & Support Center',
             'tickets'                 => $ticketRows,
+            'dt'                      => $dt,
             'openCount'               => $openCount,
             'hasLinkedEmployee'       => $empId > 0,
             'filters'                 => $filters,

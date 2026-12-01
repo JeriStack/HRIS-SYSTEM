@@ -475,11 +475,16 @@ $meterClass = match (true) {
     </div>
 </section>
 
-<!-- 7. Balance Activity (compact; full ledger is kept in the backend and available to HR) -->
+<!-- 7. Balance Activity (server-side paginated ledger) -->
 <?php
-    $ledgerLastUpdated = !empty($ledgerTransactions[0]['created_at']) ? strtotime((string)$ledgerTransactions[0]['created_at']) : false;
+    $ledgerDt = $ledgerDt ?? [];
+    $ledgerHasAny = (bool)($ledgerHasAny ?? !empty($ledgerTransactions));
+    $ledgerExpanded = (bool)($ledgerExpanded ?? false);
+    $ledgerLastUpdated = !empty($ledgerLatestTimestamp)
+        ? strtotime((string)$ledgerLatestTimestamp)
+        : (!empty($ledgerTransactions[0]['created_at']) ? strtotime((string)$ledgerTransactions[0]['created_at']) : false);
 ?>
-<section class="leave-section card leave-activity" aria-labelledby="secLedgerHeading">
+<section class="leave-section card leave-activity" id="balance-activity" aria-labelledby="secLedgerHeading">
     <div class="leave-activity-bar">
         <div class="leave-activity-text">
             <h2 class="leave-activity-title" id="secLedgerHeading">Balance Activity</h2>
@@ -492,25 +497,28 @@ $meterClass = match (true) {
                 <?php endif; ?>
             </span></p>
         </div>
-        <?php if (!empty($ledgerTransactions)): ?>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnToggleBalanceActivity" aria-expanded="false" aria-controls="balanceActivityPanel">View Balance Activity</button>
+        <?php if ($ledgerHasAny): ?>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnToggleBalanceActivity" aria-expanded="<?= $ledgerExpanded ? 'true' : 'false' ?>" aria-controls="balanceActivityPanel"><?= $ledgerExpanded ? 'Hide Balance Activity' : 'View Balance Activity' ?></button>
         <?php endif; ?>
     </div>
-    <?php if (!empty($ledgerTransactions)): ?>
-    <div class="leave-activity-panel" id="balanceActivityPanel" hidden>
+    <?php if ($ledgerHasAny): ?>
+    <div class="leave-activity-panel" id="balanceActivityPanel"<?= $ledgerExpanded ? '' : ' hidden' ?> data-server-datatable="emp-balance-ledger">
+        <?php $dt = $ledgerDt; $dtSearchPlaceholder = 'Search leave type or activity...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
         <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="secLedgerHeading">
             <table class="table table-hover table-centered">
                 <thead>
                     <tr>
-                        <th>Date</th>
-                        <th>Leave Type</th>
-                        <th>Activity</th>
-                        <th>Change</th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($ledgerDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($ledgerDt, 'created_at', 'Date', 'center') ?></th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($ledgerDt, 'leave_name') ?>"><?= \Core\ServerDataTable::sortHeader($ledgerDt, 'leave_name', 'Leave Type', 'center') ?></th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($ledgerDt, 'transaction_type') ?>"><?= \Core\ServerDataTable::sortHeader($ledgerDt, 'transaction_type', 'Activity', 'center') ?></th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($ledgerDt, 'days_delta') ?>"><?= \Core\ServerDataTable::sortHeader($ledgerDt, 'days_delta', 'Change', 'center') ?></th>
                         <th>Balance</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($ledgerTransactions as $tx):
+                    <?php if (empty($ledgerTransactions)): ?>
+                        <tr><td colspan="5" class="text-center" style="color: var(--color-text-muted); padding: 1.5rem;">No matching balance activity entries found.</td></tr>
+                    <?php else: foreach ($ledgerTransactions as $tx):
                         $delta = (float)($tx['days_delta'] ?? 0);
                         $deltaStr = ($delta > 0 ? '+' : '') . rtrim(rtrim(number_format($delta, 2, '.', ''), '0'), '.');
                     ?>
@@ -521,17 +529,19 @@ $meterClass = match (true) {
                             <td class="<?= $delta >= 0 ? 'ledger-delta-pos' : 'ledger-delta-neg' ?>"><?= e($deltaStr) ?>d</td>
                             <td><?= (int)round((float)($tx['balance_before'] ?? 0)) ?>d &rarr; <?= (int)round((float)($tx['balance_after'] ?? 0)) ?>d</td>
                         </tr>
-                    <?php endforeach; ?>
+                    <?php endforeach; endif; ?>
                 </tbody>
             </table>
         </div>
+        <?php $dt = $ledgerDt; $dtLabel = 'activity records'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
     </div>
     <script>
     (function () {
         var btn = document.getElementById('btnToggleBalanceActivity');
-        var panel = document.getElementById('balanceActivityPanel');
-        if (!btn || !panel) return;
+        if (!btn) return;
         btn.addEventListener('click', function () {
+            var panel = document.getElementById('balanceActivityPanel');
+            if (!panel) return;
             var open = panel.hidden;
             panel.hidden = !open;
             btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -543,24 +553,28 @@ $meterClass = match (true) {
 </section>
 
 <!-- 8. Policy Reference & Eligibility Summary -->
-<section class="leave-section card" aria-labelledby="secPolicyRefHeading">
+<?php $policyDt = $policyDt ?? []; ?>
+<section class="leave-section card" id="policy-reference" data-server-datatable="emp-policy-reference" aria-labelledby="secPolicyRefHeading">
     <div class="card-header">
         <h2 class="card-title" id="secPolicyRefHeading">Policy Reference &amp; Eligibility Rules</h2>
     </div>
+    <?php $dt = $policyDt; $dtSearchPlaceholder = 'Search leave benefit, classification, or model...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="secPolicyRefHeading">
         <table class="table table-hover table-centered">
             <thead>
                 <tr>
-                    <th>Leave Benefit</th>
-                    <th>Classification</th>
-                    <th>Entitlement Model</th>
-                    <th>Standard Quota</th>
-                    <th>Min Service</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($policyDt, 'leave_name') ?>"><?= \Core\ServerDataTable::sortHeader($policyDt, 'leave_name', 'Leave Benefit', 'center') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($policyDt, 'classification') ?>"><?= \Core\ServerDataTable::sortHeader($policyDt, 'classification', 'Classification', 'center') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($policyDt, 'entitlement_model') ?>"><?= \Core\ServerDataTable::sortHeader($policyDt, 'entitlement_model', 'Entitlement Model', 'center') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($policyDt, 'default_days') ?>"><?= \Core\ServerDataTable::sortHeader($policyDt, 'default_days', 'Standard Quota', 'center') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($policyDt, 'min_service_months') ?>"><?= \Core\ServerDataTable::sortHeader($policyDt, 'min_service_months', 'Min Service', 'center') ?></th>
                     <th>Details</th>
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($allTypePolicies ?? [] as $tp):
+                <?php if (empty($allTypePolicies)): ?>
+                    <tr><td colspan="6" class="text-center" style="color: var(--color-text-muted); padding: 1.5rem;">No matching leave policies found.</td></tr>
+                <?php else: foreach ($allTypePolicies as $tp):
                     $modelLabel = match ($tp['entitlement_model'] ?? 'annual') {
                         'event_based' => 'Event-Based',
                         'unpaid' => 'Unpaid (LWOP)',
@@ -597,10 +611,11 @@ $meterClass = match (true) {
                             >Policy Details</button>
                         </td>
                     </tr>
-                <?php endforeach; ?>
+                <?php endforeach; endif; ?>
             </tbody>
         </table>
     </div>
+    <?php $dt = $policyDt; $dtLabel = 'leave policies'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </section>
 
 <dialog id="policyDetailsDialog" class="leave-dialog" data-close-on-backdrop="1" aria-labelledby="policyDlgTitle">

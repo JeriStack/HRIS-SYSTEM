@@ -112,9 +112,22 @@
     </div>
 </div>
 
+<?php $dt = $dt ?? []; ?>
+<div data-server-datatable="report-leaves">
 <!-- Filters Hub -->
 <div class="card" style="margin-bottom: var(--space-6); padding: 1.25rem;">
-    <form method="GET" action="<?= url('/reports/leaves') ?>" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: flex-end;">
+    <form method="GET" action="<?= url('/reports/leaves') ?>" data-dt-form style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; align-items: flex-end;">
+        <?php if (!empty($dt['sort'])): ?>
+            <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+            <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+        <?php endif; ?>
+        <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+            <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+        <?php endif; ?>
+        <div>
+            <label for="filterLeaveQuery" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">Search</label>
+            <input type="search" id="filterLeaveQuery" name="q" value="<?= e($filters['q'] ?? '') ?>" data-dt-search class="form-control" placeholder="Employee, ID, or type..." style="padding: 6px 10px; font-size: 0.8125rem;">
+        </div>
         <div>
             <label for="filterStatus" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">Status</label>
             <select id="filterStatus" name="status" class="form-select" style="padding: 6px 10px; font-size: 0.8125rem;">
@@ -162,7 +175,7 @@
 
         <div style="display: flex; gap: 0.5rem;">
             <button type="submit" class="btn btn-primary btn-sm" style="flex: 1; padding: 6px 14px;">Apply Filters</button>
-            <a href="<?= url('/reports/leaves') ?>" class="btn btn-secondary btn-sm" style="padding: 6px 14px;">Reset</a>
+            <a href="<?= url('/reports/leaves') ?>" data-dt-link class="btn btn-secondary btn-sm" style="padding: 6px 14px;">Reset</a>
         </div>
     </form>
 </div>
@@ -171,7 +184,7 @@
 <div class="card">
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
         <h2 class="card-title">
-            <span>📋</span> Absence Applications Audit (<?= count($leaveRecords ?? []) ?> of <?= (int)$totalRows ?> Listed)
+            <span>📋</span> Absence Applications Audit (<?= (int)$totalRows ?> Matching)
         </h2>
         <span style="font-size: 0.8125rem; color: var(--color-text-muted);">
             Page <?= (int)$currentPage ?> of <?= (int)$totalPages ?>
@@ -181,13 +194,13 @@
         <table class="table table-hover" aria-label="Leave Applications Report Table">
             <thead>
                 <tr>
-                    <th>Ref #</th>
-                    <th>Employee</th>
-                    <th>Department</th>
-                    <th>Classification</th>
-                    <th>Schedule Dates</th>
-                    <th>Duration</th>
-                    <th>Status</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'id') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'id', 'Ref #') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'employee') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'employee', 'Employee') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'department_name') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'department_name', 'Department') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'leave_name') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'leave_name', 'Classification') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'start_date') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'start_date', 'Schedule Dates') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'number_of_days') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'number_of_days', 'Duration') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
                     <th>Reviewed By</th>
                 </tr>
             </thead>
@@ -260,24 +273,6 @@
     </div>
 
     <!-- Pagination Footer -->
-    <?php if (($totalPages ?? 1) > 1): ?>
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-top: 1px solid var(--color-border); flex-wrap: wrap; gap: 0.5rem;">
-            <div style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                Showing <?= min($totalRows, (($currentPage - 1) * 25) + 1) ?> to <?= min($totalRows, $currentPage * 25) ?> of <?= $totalRows ?> records
-            </div>
-            <div style="display: flex; gap: 0.4rem;">
-                <?php if ($currentPage > 1): ?>
-                    <a href="<?= url('/reports/leaves?' . http_build_query(array_merge($filters, ['page' => $currentPage - 1]))) ?>" class="btn btn-secondary btn-sm">
-                        « Previous
-                    </a>
-                <?php endif; ?>
-
-                <?php if ($currentPage < $totalPages): ?>
-                    <a href="<?= url('/reports/leaves?' . http_build_query(array_merge($filters, ['page' => $currentPage + 1]))) ?>" class="btn btn-secondary btn-sm">
-                        Next »
-                    </a>
-                <?php endif; ?>
-            </div>
-        </div>
-    <?php endif; ?>
+    <?php $dtLabel = 'leave records'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>

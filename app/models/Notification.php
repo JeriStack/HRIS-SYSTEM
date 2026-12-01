@@ -7,6 +7,7 @@
 namespace App\Models;
 
 use Core\Database;
+use Core\ServerDataTable;
 use PDO;
 
 class Notification
@@ -67,6 +68,90 @@ class Notification
         $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
         $stmt->execute();
         return (int)$stmt->fetchColumn();
+    }
+
+    /**
+     * Get total / unread / read notification counts for a user.
+     *
+     * @return array{all: int, unread: int, read: int}
+     */
+    public function getCountsByUser(int $userId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT
+                COUNT(*) AS total_cnt,
+                SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END) AS unread_cnt
+             FROM notifications
+             WHERE user_id = :user_id"
+        );
+        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $total = (int)($row['total_cnt'] ?? 0);
+        $unread = (int)($row['unread_cnt'] ?? 0);
+
+        return [
+            'all'    => $total,
+            'unread' => $unread,
+            'read'   => max(0, $total - $unread),
+        ];
+    }
+
+    /**
+     * Server-side paginated and searchable notifications for a user.
+     *
+     * @param int                  $userId
+     * @param string|null          $readState 'unread' | 'read' | null
+     * @param array<string, mixed> $dtState
+     * @return array<string, mixed>
+     */
+    public function paginateByUser(int $userId, ?string $readState, array $dtState): array
+    {
+        $where = ['n.user_id = :user_id'];
+        $params = ['user_id' => $userId];
+
+        if ($readState === 'unread') {
+            $where[] = 'n.is_read = 0';
+        } elseif ($readState === 'read') {
+            $where[] = 'n.is_read = 1';
+        }
+
+        $search = trim((string)($dtState['search'] ?? ''));
+        if ($search !== '') {
+            $term = '%' . $search . '%';
+            $where[] = "(COALESCE(n.title, '') LIKE :ns1 OR COALESCE(n.message, '') LIKE :ns2 OR COALESCE(n.type, '') LIKE :ns3)";
+            $params['ns1'] = $term;
+            $params['ns2'] = $term;
+            $params['ns3'] = $term;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        try {
+            $fromJoins = "
+                FROM notifications n
+                LEFT JOIN hr_support_tickets hst
+                  ON n.event_type LIKE 'hr_support.%' AND n.entity_id = hst.id
+                WHERE {$whereSql}
+            ";
+            return ServerDataTable::paginateSql(
+                $this->db,
+                "SELECT COUNT(n.id) {$fromJoins}",
+                "SELECT n.*, hst.ticket_ref AS hr_support_ref {$fromJoins}",
+                $params,
+                $dtState,
+                'n.created_at DESC, n.id DESC'
+            );
+        } catch (\Throwable) {
+            $fromSimple = "FROM notifications n WHERE {$whereSql}";
+            return ServerDataTable::paginateSql(
+                $this->db,
+                "SELECT COUNT(n.id) {$fromSimple}",
+                "SELECT n.* {$fromSimple}",
+                $params,
+                $dtState,
+                'n.created_at DESC, n.id DESC'
+            );
+        }
     }
 
     /**

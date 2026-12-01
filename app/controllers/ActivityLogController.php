@@ -12,6 +12,7 @@ use App\Models\ActivityLog;
 use App\Services\RecentActivityStackService;
 use Core\AuditService;
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 
 class ActivityLogController extends Controller
@@ -43,18 +44,36 @@ class ActivityLogController extends Controller
 
         // Clean nulls from filters
         $activeFilters = array_filter($filters, fn($v) => $v !== null && $v !== '');
+        $preserveWithoutQ = $activeFilters;
+        unset($preserveWithoutQ['q']);
 
-        $page = max(1, (int)($_GET['page'] ?? 1));
-        $perPage = min(100, max(10, (int)($_GET['per_page'] ?? 25)));
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'activity-logs',
+            'base_url'         => '/activity-logs',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at'  => 'a.created_at',
+                'actor'       => 'u.username',
+                'action'      => 'a.action',
+                'category'    => 'a.category',
+                'entity_type' => 'a.entity_type',
+                'status'      => 'a.status',
+                'ip_address'  => 'a.ip_address',
+            ],
+            'preserve_params'  => $preserveWithoutQ,
+        ]);
 
+        $perPage = (int)$dtState['per_page'];
         $totalCount = $this->logModel->countFiltered($activeFilters);
         $totalPages = max(1, (int)ceil($totalCount / $perPage));
-        if ($page > $totalPages) {
-            $page = $totalPages;
-        }
+        $page = min($totalPages, max(1, (int)$dtState['page']));
         $offset = ($page - 1) * $perPage;
+        $orderBy = ServerDataTable::resolveSqlOrderBy($dtState, 'a.id DESC');
 
-        $logs = $this->logModel->getFiltered($activeFilters, $perPage, $offset);
+        $logs = $this->logModel->getFiltered($activeFilters, $perPage, $offset, $orderBy);
+        $dt = ServerDataTable::wrapPaginated($logs, $totalCount, array_merge($dtState, ['page' => $page]));
         $stats = $this->logModel->getStats();
         $distinctActions = $this->logModel->getDistinctActions();
 
@@ -79,6 +98,7 @@ class ActivityLogController extends Controller
         $this->view('activity_logs.index', [
             'pageTitle'        => 'Audit Trail & Activity Logs',
             'logs'             => $logs,
+            'dt'               => $dt,
             'stats'            => $stats,
             'filters'          => $filters,
             'activeFilters'    => $activeFilters,

@@ -6,10 +6,12 @@
  */
 
 use App\Models\ProfileCorrectionRequest;
+use Core\ServerDataTable;
 
 $statuses = ['All', 'Pending', 'Approved', 'Rejected', 'Cancelled'];
 $selected = (string)($selectedStatus ?? 'All');
 $pending = (int)($pendingCount ?? 0);
+$dt = $dt ?? [];
 ?>
 
 <div class="page-header">
@@ -51,7 +53,8 @@ $pending = (int)($pendingCount ?? 0);
     </div>
 </div>
 
-<div class="card">
+<div class="card" data-server-datatable="hr-corrections">
+    <?php $dtSearchPlaceholder = 'Search by employee, field, reason, or status...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="card-body p-0">
         <?php if (empty($requests)): ?>
             <div class="profile-empty-state" style="margin: var(--space-5);">
@@ -63,12 +66,12 @@ $pending = (int)($pendingCount ?? 0);
                 <table class="table">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Field</th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'employee') ?>"><?= ServerDataTable::sortHeader($dt, 'employee', 'Employee') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'field') ?>"><?= ServerDataTable::sortHeader($dt, 'field', 'Field') ?></th>
                             <th>Current &rarr; Requested</th>
                             <th>Employee Reason</th>
-                            <th>Status</th>
-                            <th>Submitted</th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'status') ?>"><?= ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= ServerDataTable::sortHeader($dt, 'created_at', 'Submitted') ?></th>
                             <th>Review &amp; Decision</th>
                         </tr>
                     </thead>
@@ -151,4 +154,5 @@ $pending = (int)($pendingCount ?? 0);
             </div>
         <?php endif; ?>
     </div>
+    <?php $dtLabel = 'correction requests'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

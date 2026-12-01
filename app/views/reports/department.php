@@ -43,7 +43,7 @@
     <div class="stat-card">
         <div class="stat-info">
             <span class="stat-label">Active Divisions</span>
-            <span class="stat-value"><?= count($departmentSummaries ?? []) ?></span>
+            <span class="stat-value"><?= (int)($totalDivisions ?? count($departmentSummaries ?? [])) ?></span>
             <span class="stat-subtext">Operating Departments</span>
         </div>
         <div class="stat-icon-wrapper icon-blue" aria-hidden="true">🏢</div>
@@ -75,23 +75,25 @@
 </div>
 
 <!-- Department Roster Table Card -->
-<div class="card">
+<?php $dt = $dt ?? []; ?>
+<div class="card" data-server-datatable="report-departments">
     <div class="card-header">
         <h2 class="card-title">
-            <span>🏢</span> Departmental Roster & Distribution (<?= count($departmentSummaries ?? []) ?> Operating Divisions)
+            <span>🏢</span> Departmental Roster &amp; Distribution (<?= (int)($dt['total'] ?? count($departmentSummaries ?? [])) ?> Matching)
         </h2>
     </div>
+    <?php $dtSearchPlaceholder = 'Search department name or description...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="table table-hover" aria-label="Department Workforce Summary Table">
             <thead>
                 <tr>
-                    <th>Department</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'department_name') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'department_name', 'Department') ?></th>
                     <th>Description</th>
-                    <th>Headcount</th>
-                    <th>Active Personnel</th>
-                    <th>Inactive Accounts</th>
-                    <th>Job Positions</th>
-                    <th>Approved Leave Days</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'total_employees') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'total_employees', 'Headcount') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'active_employees') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'active_employees', 'Active Personnel') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'inactive_employees') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'inactive_employees', 'Inactive Accounts') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'total_positions') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'total_positions', 'Job Positions') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'approved_leave_days') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'approved_leave_days', 'Approved Leave Days') ?></th>
                     <th>Workforce Share</th>
                 </tr>
             </thead>
@@ -152,4 +154,5 @@
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'departments'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

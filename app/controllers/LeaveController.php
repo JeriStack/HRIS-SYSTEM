@@ -10,6 +10,7 @@ namespace App\Controllers;
 
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use App\Models\Leave;
 use App\Models\Employee;
@@ -66,12 +67,46 @@ class LeaveController extends Controller
         $deptId = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
         $startDate = !empty($_GET['start_date']) ? trim((string)$_GET['start_date']) : null;
         $endDate = !empty($_GET['end_date']) ? trim((string)$_GET['end_date']) : null;
+        $canViewConfidential = $user !== null && ConfidentialLeaveService::userHasConfidentialPermission($user, $this->pdo);
 
-        $rawRequests = $this->leaveModel->getAllRequests($status, $empId, 200, $startDate, $endDate, $deptId);
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leaves',
+            'base_url'         => '/leaves',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'id'             => 'lr.id',
+                'employee'       => 'e.last_name',
+                'department'     => 'd.department_name',
+                'leave_type'     => 'lt.leave_name',
+                'start_date'     => 'lr.start_date',
+                'number_of_days' => 'lr.number_of_days',
+                'status'         => 'lr.status',
+            ],
+            'preserve_params'  => [
+                'status'     => $status,
+                'emp_id'     => $empId,
+                'dept_id'    => $deptId,
+                'start_date' => $startDate,
+                'end_date'   => $endDate,
+            ],
+        ]);
+
+        $dt = $this->leaveModel->paginateRequests(
+            $status,
+            $empId,
+            $startDate,
+            $endDate,
+            $deptId,
+            $dtState,
+            $canViewConfidential
+        );
         $requests = array_map(
             fn(array $row): array => ConfidentialLeaveService::maskRequestForViewer($row, $user, $this->pdo),
-            $rawRequests
+            $dt['rows']
         );
+        $dt['rows'] = $requests;
         $departments = $this->departmentModel->getAll();
 
         // Build deterministic FIFO Pending Approval Queue using custom Queue data structure (Phase 11/13)
@@ -82,11 +117,11 @@ class LeaveController extends Controller
             $nextInLine = ConfidentialLeaveService::maskRequestForViewer($nextInLine, $user, $this->pdo);
         }
         $queueDepth = $approvalQueue->size();
-        $canViewConfidential = $user !== null && ConfidentialLeaveService::userHasConfidentialPermission($user, $this->pdo);
 
         $this->view('leaves.index', [
             'pageTitle'           => 'Leave Requests Review Queue',
             'requests'            => $requests,
+            'dt'                  => $dt,
             'selectedStatus'      => $status,
             'selectedDept'        => $deptId,
             'selectedEmpId'       => $empId,
@@ -247,10 +282,42 @@ class LeaveController extends Controller
         $year = !empty($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
         $deptId = !empty($_GET['dept']) ? (int)$_GET['dept'] : null;
 
-        $balances = $this->leaveModel->getAllBalances($year, $deptId);
+        $allBalances = $this->leaveModel->getAllBalances($year, $deptId);
         $departments = $this->departmentModel->getAll();
         $leaveTypes = $this->leaveModel->getTypesWithActivePolicies(false);
         $employees = $this->employeeModel->getAll();
+
+        $balancesState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leave-balances',
+            'base_url'         => '/leaves/balances',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'employee_name',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'employee_no'     => 'employee_no',
+                'employee_name'   => static fn (array $r): string => trim((string)($r['last_name'] ?? '') . ' ' . (string)($r['first_name'] ?? '')),
+                'department_name' => 'department_name',
+                'leave_name'      => 'leave_name',
+                'allocated_days'  => 'allocated_days',
+                'used_days'       => 'used_days',
+                'converted_days'  => 'converted_days',
+                'remaining_days'  => 'remaining_days',
+            ],
+            'preserve_params'  => [
+                'year'            => $year,
+                'dept'            => $deptId,
+                'ledger_page'     => $_GET['ledger_page'] ?? null,
+                'ledger_per_page' => $_GET['ledger_per_page'] ?? null,
+                'ledger_q'        => $_GET['ledger_q'] ?? null,
+                'ledger_sort'     => $_GET['ledger_sort'] ?? null,
+                'ledger_dir'      => $_GET['ledger_dir'] ?? null,
+            ],
+        ]);
+        $balancesDt = ServerDataTable::paginateArray(
+            $allBalances,
+            $balancesState,
+            ['employee_no', 'first_name', 'last_name', 'department_name', 'leave_name', 'classification']
+        );
 
         $canViewConf = $user !== null && ConfidentialLeaveService::userHasConfidentialPermission($user, $this->pdo);
         $silType = null;
@@ -261,20 +328,83 @@ class LeaveController extends Controller
             }
         }
 
+        $ledgerState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leave-ledger',
+            'base_url'         => '/leaves/balances',
+            'fragment'         => 'leave-ledger',
+            'page_param'       => 'ledger_page',
+            'per_page_param'   => 'ledger_per_page',
+            'search_param'     => 'ledger_q',
+            'sort_param'       => 'ledger_sort',
+            'dir_param'        => 'ledger_dir',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'created_at'       => 'lbt.created_at',
+                'employee_name'    => 'e.last_name',
+                'leave_name'       => 'lt.leave_name',
+                'transaction_type' => 'lbt.transaction_type',
+                'days_delta'       => 'lbt.days_delta',
+            ],
+            'preserve_params'  => [
+                'year'     => $year,
+                'dept'     => $deptId,
+                'page'     => $_GET['page'] ?? null,
+                'per_page' => $_GET['per_page'] ?? null,
+                'q'        => $_GET['q'] ?? null,
+                'sort'     => $_GET['sort'] ?? null,
+                'dir'      => $_GET['dir'] ?? null,
+            ],
+        ]);
+
+        $ledgerDt = ServerDataTable::wrapPaginated([], 0, $ledgerState);
         $recentLedger = [];
         try {
-            $lStmt = $this->pdo->prepare("
-                SELECT lbt.*, e.employee_no, e.first_name, e.last_name, lt.leave_name, lt.leave_code
+            $lWhere = ['lbt.balance_year = :yr'];
+            $lParams = ['yr' => $year];
+
+            if ($deptId !== null && $deptId > 0) {
+                $lWhere[] = 'e.department_id = :ldept';
+                $lParams['ldept'] = $deptId;
+            }
+
+            $lSearch = trim((string)($ledgerState['search'] ?? ''));
+            if ($lSearch !== '') {
+                $lTerm = '%' . $lSearch . '%';
+                $remarksClause = $canViewConf
+                    ? "COALESCE(lbt.remarks, '') LIKE :ls6"
+                    : "(COALESCE(lbt.is_confidential, 0) = 0 AND UPPER(COALESCE(lt.leave_code, '')) NOT IN ('VAWC', 'SLW') AND COALESCE(lbt.remarks, '') LIKE :ls6)";
+                $lWhere[] = "(
+                    e.employee_no LIKE :ls1 OR
+                    e.first_name LIKE :ls2 OR
+                    e.last_name LIKE :ls3 OR
+                    lt.leave_name LIKE :ls4 OR
+                    lbt.transaction_type LIKE :ls5 OR
+                    {$remarksClause} OR
+                    COALESCE(lbt.conversion_reference, '') LIKE :ls7
+                )";
+                for ($i = 1; $i <= 7; $i++) {
+                    $lParams['ls' . $i] = $lTerm;
+                }
+            }
+
+            $lFrom = "
                 FROM leave_balance_transactions lbt
                 INNER JOIN employees e ON lbt.employee_id = e.id
                 INNER JOIN leave_types lt ON lbt.leave_type_id = lt.id
-                WHERE lbt.balance_year = :yr
-                ORDER BY lbt.id DESC
-                LIMIT 60
-            ");
-            $lStmt->execute(['yr' => $year]);
-            $rows = $lStmt->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($rows as $r) {
+                WHERE " . implode(' AND ', $lWhere);
+
+            $ledgerDt = ServerDataTable::paginateSql(
+                $this->pdo,
+                "SELECT COUNT(lbt.id) {$lFrom}",
+                "SELECT lbt.*, e.employee_no, e.first_name, e.last_name, lt.leave_name, lt.leave_code {$lFrom}",
+                $lParams,
+                $ledgerState,
+                'lbt.id DESC'
+            );
+
+            foreach ($ledgerDt['rows'] as $r) {
                 $isConf = !empty($r['is_confidential']) || in_array(strtoupper((string)($r['leave_code'] ?? '')), ['VAWC', 'SLW'], true);
                 if ($isConf && !$canViewConf) {
                     $r['leave_name'] = 'Statutory Confidential Leave';
@@ -282,18 +412,21 @@ class LeaveController extends Controller
                 }
                 $recentLedger[] = $r;
             }
+            $ledgerDt['rows'] = $recentLedger;
         } catch (\Throwable) {
             $recentLedger = [];
         }
 
         $this->view('leaves.balances', [
             'pageTitle'    => 'Workforce Leave Balances',
-            'balances'     => $balances,
+            'balances'     => $balancesDt['rows'],
+            'balancesDt'   => $balancesDt,
             'departments'  => $departments,
             'leaveTypes'   => $leaveTypes,
             'employees'    => $employees,
             'silType'      => $silType,
             'recentLedger' => $recentLedger,
+            'ledgerDt'     => $ledgerDt,
             'selectedYear' => $year,
             'selectedDept' => $deptId,
             'user'         => $user,
@@ -441,12 +574,35 @@ class LeaveController extends Controller
         $status = !empty($_GET['status']) ? trim((string)$_GET['status']) : null;
         $qtype = !empty($_GET['type']) ? trim((string)$_GET['type']) : null;
 
-        $qualifications = $this->leaveModel->getAllQualificationsForHr($status, $qtype);
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leave-qualifications',
+            'base_url'         => '/hr/leave-qualifications',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'allowed_sorts'    => [
+                'employee'            => static fn (array $r): string => trim((string)($r['last_name'] ?? '') . ' ' . (string)($r['first_name'] ?? '')),
+                'qualification_type'  => 'qualification_type',
+                'reference_no'        => 'reference_no',
+                'valid_to'            => 'valid_to',
+                'verification_status' => 'verification_status',
+            ],
+            'preserve_params'  => [
+                'status' => $status,
+                'type'   => $qtype,
+            ],
+        ]);
+
+        $allQualifications = $this->leaveModel->getAllQualificationsForHr($status, $qtype);
+        $dt = ServerDataTable::paginateArray(
+            $allQualifications,
+            $dtState,
+            ['first_name', 'last_name', 'employee_no', 'department_name', 'qualification_type', 'reference_no', 'verification_status', 'exclusion_reason']
+        );
         $employees = $this->employeeModel->getAll();
 
         $this->view('leaves.qualifications', [
             'pageTitle'      => 'Statutory Leave Qualifications & SPIC Verification',
-            'qualifications' => $qualifications,
+            'qualifications' => $dt['rows'],
+            'dt'             => $dt,
             'employees'      => $employees,
             'selectedStatus' => $status,
             'selectedType'   => $qtype,
@@ -515,9 +671,33 @@ class LeaveController extends Controller
             ));
         }
 
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leave-types',
+            'base_url'         => '/hr/leave-types',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'             => 'id',
+                'leave_name'     => 'leave_name',
+                'classification' => 'classification',
+                'default_days'   => 'default_days',
+                'status'         => 'status',
+            ],
+            'preserve_params'  => [
+                'status' => $status,
+            ],
+        ]);
+        $dt = ServerDataTable::paginateArray(
+            $leaveTypes,
+            $dtState,
+            ['leave_name', 'leave_code', 'classification', 'entitlement_model', 'legal_reference', 'description', 'status']
+        );
+
         $this->view('leave_types.index', [
             'pageTitle'      => 'Leave Classifications & Policy Management',
-            'leaveTypes'     => $leaveTypes,
+            'leaveTypes'     => $dt['rows'],
+            'dt'             => $dt,
             'selectedStatus' => $status,
             'user'           => currentUser(),
         ], 'hr');
@@ -610,13 +790,33 @@ class LeaveController extends Controller
             return;
         }
 
-        $policyVersions = $this->leaveModel->getPoliciesForType($id);
+        $allPolicyVersions = $this->leaveModel->getPoliciesForType($id);
+        $pvState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-leave-policy-versions',
+            'base_url'         => '/hr/leave-types/' . $id . '/edit',
+            'fragment'         => 'policy-versions',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'version_number',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'version_number'   => 'version_number',
+                'effective_from'   => 'effective_from',
+                'entitlement_days' => 'entitlement_days',
+                'approval_status'  => 'approval_status',
+            ],
+        ]);
+        $policyVersionsDt = ServerDataTable::paginateArray(
+            $allPolicyVersions,
+            $pvState,
+            ['policy_code', 'approval_status', 'change_notes', 'effective_from']
+        );
 
         $this->view('leave_types.edit', [
-            'pageTitle'      => "Edit Leave Classification - {$type['leave_name']}",
-            'type'           => $type,
-            'policyVersions' => $policyVersions,
-            'user'           => currentUser(),
+            'pageTitle'        => "Edit Leave Classification - {$type['leave_name']}",
+            'type'             => $type,
+            'policyVersions'   => $policyVersionsDt['rows'],
+            'policyVersionsDt' => $policyVersionsDt,
+            'user'             => currentUser(),
         ], 'hr');
     }
 

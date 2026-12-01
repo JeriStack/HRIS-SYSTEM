@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 $logs = $logs ?? [];
+$dt = $dt ?? [];
 $stats = $stats ?? [];
 $filters = $filters ?? [];
 $activeFilters = $activeFilters ?? [];
@@ -210,21 +211,30 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
     </div>
 <?php endif; ?>
 
+<div data-server-datatable="activity-logs">
 <!-- =========================================================================
      COMPREHENSIVE SEARCH & FILTER CONTROLS
      ========================================================================= -->
 <div class="card" style="margin-bottom: var(--space-5);">
     <div class="card-body" style="padding: var(--space-4) var(--space-5);">
-        <form method="GET" action="<?= url('/activity-logs') ?>" style="display: flex; flex-direction: column; gap: var(--space-3);">
+        <form method="GET" action="<?= url('/activity-logs') ?>" data-dt-form style="display: flex; flex-direction: column; gap: var(--space-3);">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div style="display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center;">
                 <!-- Full Text Query Input -->
                 <div style="position: relative; flex: 2; min-width: min(260px, 100%);">
                     <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); font-size: 0.875rem;" aria-hidden="true">🔍</span>
-                    <input type="text" 
+                    <input type="search" 
                            name="q" 
                            class="form-control" 
                            placeholder="Search by actor, email, action, resource ID, or IP..." 
                            value="<?= e($filters['q'] ?? '') ?>"
+                           data-dt-search
                            style="padding-left: 2.25rem; font-size: 0.875rem;">
                 </div>
 
@@ -287,7 +297,7 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
                         <span>🔍</span> Apply Filters
                     </button>
                     <?php if (!empty($activeFilters)): ?>
-                        <a href="<?= url('/activity-logs') ?>" class="btn btn-outline btn-sm">
+                        <a href="<?= url('/activity-logs') ?>" data-dt-link class="btn btn-outline btn-sm">
                             Clear Filters
                         </a>
                     <?php endif; ?>
@@ -319,13 +329,13 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
         <table class="table table-hover" aria-label="Complete Audit Trail Directory">
             <thead>
                 <tr>
-                    <th style="width: 160px;">Timestamp</th>
-                    <th style="width: 180px;">Actor Identity</th>
-                    <th>Activity &amp; Operational Action</th>
-                    <th style="width: 140px;">Category</th>
-                    <th style="width: 140px;">Affected Resource</th>
-                    <th style="width: 120px; text-align: center;">Outcome</th>
-                    <th style="width: 130px;">IP Address</th>
+                    <th style="width: 160px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Timestamp') ?></th>
+                    <th style="width: 180px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'actor') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'actor', 'Actor Identity') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'action', 'Activity & Operational Action') ?></th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                    <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'entity_type') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'entity_type', 'Affected Resource') ?></th>
+                    <th style="width: 120px; text-align: center;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Outcome', 'center') ?></th>
+                    <th style="width: 130px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ip_address', 'IP Address') ?></th>
                     <th style="width: 90px; text-align: right;">Inspection</th>
                 </tr>
             </thead>
@@ -480,34 +490,8 @@ $exportUrl = url('/activity-logs/export' . ($exportQueryParams !== '' ? '?' . $e
     </div>
 
     <!-- Server-Side Pagination Bar -->
-    <?php if ($totalPages > 1): ?>
-        <div class="card-footer" style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
-            <div style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                Showing <strong><?= $startEntry ?></strong> to <strong><?= $endEntry ?></strong> of <strong><?= number_format($totalCount) ?></strong> audit events
-            </div>
-            <div style="display: flex; gap: 0.375rem; align-items: center;">
-                <?php
-                $prevParams = array_merge($activeFilters, ['page' => max(1, $page - 1)]);
-                $nextParams = array_merge($activeFilters, ['page' => min($totalPages, $page + 1)]);
-                ?>
-                <a href="<?= url('/activity-logs?' . http_build_query($prevParams)) ?>" 
-                   class="btn btn-outline btn-sm <?= $page <= 1 ? 'disabled' : '' ?>"
-                   style="<?= $page <= 1 ? 'pointer-events: none; opacity: 0.5;' : '' ?>">
-                    &larr; Previous
-                </a>
-
-                <span style="font-size: 0.8125rem; font-weight: 600; padding: 0 0.5rem; color: var(--color-text-main);">
-                    Page <?= $page ?> of <?= $totalPages ?>
-                </span>
-
-                <a href="<?= url('/activity-logs?' . http_build_query($nextParams)) ?>" 
-                   class="btn btn-outline btn-sm <?= $page >= $totalPages ? 'disabled' : '' ?>"
-                   style="<?= $page >= $totalPages ? 'pointer-events: none; opacity: 0.5;' : '' ?>">
-                    Next &rarr;
-                </a>
-            </div>
-        </div>
-    <?php endif; ?>
+    <?php $dtLabel = 'audit events'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>
 
 <!-- =========================================================================

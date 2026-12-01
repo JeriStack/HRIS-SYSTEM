@@ -662,7 +662,9 @@ $selectedCorrReason = ($activeForm === 'correction') ? (string)($formOld['reason
                 </button>
             </div>
 
-            <?php if (empty($correctionRequests)): ?>
+            <?php $corrDt = $correctionsDt ?? []; ?>
+            <div data-server-datatable="emp-profile-corrections">
+            <?php if (empty($correctionRequests) && empty($corrDt['search'])): ?>
                 <div class="profile-empty-state">
                     <strong>No profile correction requests submitted</strong>
                     <p>All HR-verified personal and organizational details look accurate? If anything needs updating, submit a correction request for HR approval.</p>
@@ -671,20 +673,24 @@ $selectedCorrReason = ($activeForm === 'correction') ? (string)($formOld['reason
                     </button>
                 </div>
             <?php else: ?>
+                <?php $dt = $corrDt; $dtSearchPlaceholder = 'Search field, reason, or status...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
                 <div class="table-responsive">
                     <table class="table">
                         <thead>
                             <tr>
-                                <th>Field</th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($corrDt, 'field') ?>"><?= \Core\ServerDataTable::sortHeader($corrDt, 'field', 'Field') ?></th>
                                 <th>Requested Change</th>
                                 <th>Reason</th>
-                                <th>Status</th>
-                                <th>Submitted</th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($corrDt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($corrDt, 'status', 'Status') ?></th>
+                                <th aria-sort="<?= \Core\ServerDataTable::ariaSort($corrDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($corrDt, 'created_at', 'Submitted') ?></th>
                                 <th>HR Decision</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
+                            <?php if (empty($correctionRequests)): ?>
+                                <tr><td colspan="7" class="text-center text-muted" style="padding: 1.5rem;">No matching profile correction requests found.</td></tr>
+                            <?php endif; ?>
                             <?php foreach ($correctionRequests as $req): ?>
                                 <?php
                                 $rStatus = (string)($req['status'] ?? ProfileCorrectionRequest::STATUS_PENDING);
@@ -738,7 +744,9 @@ $selectedCorrReason = ($activeForm === 'correction') ? (string)($formOld['reason
                         </tbody>
                     </table>
                 </div>
+                <?php $dt = $corrDt; $dtLabel = 'correction requests'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
             <?php endif; ?>
+            </div>
         </div>
     </section>
 

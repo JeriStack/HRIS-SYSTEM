@@ -20,6 +20,7 @@ use App\Queue\QueueWorker;
 use Core\Controller;
 use Core\Database;
 use Core\Permission;
+use Core\ServerDataTable;
 use Core\Session;
 use PDO;
 use Throwable;
@@ -84,8 +85,23 @@ class HrAnnouncementController extends Controller
             'sort'      => trim((string)($_GET['sort'] ?? 'newest')),
         ];
 
-        $page = max(1, (int)($_GET['page'] ?? 1));
-        $perPage = max(1, min(50, (int)($_GET['per_page'] ?? config('announcements.hr_per_page_default', 10))));
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-announcements',
+            'base_url'         => '/hr/announcements',
+            'search_param'     => 'search',
+            'default_per_page' => (int)config('announcements.hr_per_page_default', ServerDataTable::DEFAULT_PER_PAGE),
+            'preserve_params'  => [
+                'category'  => $filters['category'],
+                'priority'  => $filters['priority'],
+                'status'    => $filters['status'],
+                'date_from' => $filters['date_from'],
+                'date_to'   => $filters['date_to'],
+                'sort'      => $filters['sort'] !== 'newest' ? $filters['sort'] : null,
+            ],
+        ]);
+        $dtState['search'] = $filters['search'];
+        $page = (int)$dtState['page'];
+        $perPage = (int)$dtState['per_page'];
 
         $stats = $this->repository->getHrSummaryStats($userId, $canManageAll);
         $paginated = $this->repository->paginateForHr($userId, $canManageAll, $filters, $page, $perPage);
@@ -97,6 +113,7 @@ class HrAnnouncementController extends Controller
             $row['can_view_stats'] = ($isOwner && $this->userHasPermission($user, 'announcements.stats_own')) || $canViewAllStats;
             $items[] = $row;
         }
+        $dt = ServerDataTable::wrapPaginated($items, (int)$paginated['total'], array_merge($dtState, ['page' => (int)$paginated['page']]));
 
         if (request_wants_json()) {
             $this->json([
@@ -116,6 +133,7 @@ class HrAnnouncementController extends Controller
         $this->view('hr.announcements.index', [
             'pageTitle'     => 'Announcements Management - HR Portal',
             'announcements' => $items,
+            'dt'            => $dt,
             'stats'         => $stats,
             'filters'       => $filters,
             'pagination'    => [
@@ -263,12 +281,30 @@ class HrAnnouncementController extends Controller
 
         $readStats = null;
         $readReceipts = null;
+        $readReceiptsDt = null;
         $receiptFilter = trim((string)($_GET['read_filter'] ?? 'all'));
-        $receiptPage = max(1, (int)($_GET['read_page'] ?? 1));
+        $receiptState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'ann-read-receipts',
+            'base_url'         => '/hr/announcements/' . $aid,
+            'fragment'         => 'read-receipts',
+            'page_param'       => 'read_page',
+            'per_page_param'   => 'read_per_page',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'preserve_params'  => [
+                'read_filter' => $receiptFilter !== 'all' ? $receiptFilter : null,
+            ],
+        ]);
+        $receiptPage = (int)$receiptState['page'];
+        $receiptPerPage = (int)$receiptState['per_page'];
 
         if ($canViewStats) {
             $readStats = $this->repository->getReadStatistics($aid);
-            $readReceipts = $this->repository->paginateReadReceipts($aid, $receiptPage, 25, $receiptFilter);
+            $readReceipts = $this->repository->paginateReadReceipts($aid, $receiptPage, $receiptPerPage, $receiptFilter);
+            $readReceiptsDt = ServerDataTable::wrapPaginated(
+                (array)($readReceipts['items'] ?? []),
+                (int)($readReceipts['total'] ?? 0),
+                array_merge($receiptState, ['page' => (int)($readReceipts['page'] ?? $receiptPage)])
+            );
         }
 
         if (request_wants_json()) {
@@ -284,17 +320,18 @@ class HrAnnouncementController extends Controller
         }
 
         $this->view('hr.announcements.show', [
-            'pageTitle'     => e((string)$detail['title']) . ' - Announcements Management',
-            'announcement'  => $detail,
-            'canModify'     => $canModify,
-            'canPublish'    => $canModify && ($this->userHasPermission($user, 'announcements.publish') || $canManageAll),
-            'canSchedule'   => $canModify && ($this->userHasPermission($user, 'announcements.schedule') || $canManageAll),
-            'canArchive'    => $canModify && ($this->userHasPermission($user, 'announcements.archive') || $canManageAll),
-            'canDelete'     => $canModify && ($this->userHasPermission($user, 'announcements.delete_draft') || $canManageAll),
-            'canViewStats'  => $canViewStats,
-            'readStats'     => $readStats,
-            'readReceipts'  => $readReceipts,
-            'receiptFilter' => $receiptFilter,
+            'pageTitle'      => e((string)$detail['title']) . ' - Announcements Management',
+            'announcement'   => $detail,
+            'canModify'      => $canModify,
+            'canPublish'     => $canModify && ($this->userHasPermission($user, 'announcements.publish') || $canManageAll),
+            'canSchedule'    => $canModify && ($this->userHasPermission($user, 'announcements.schedule') || $canManageAll),
+            'canArchive'     => $canModify && ($this->userHasPermission($user, 'announcements.archive') || $canManageAll),
+            'canDelete'      => $canModify && ($this->userHasPermission($user, 'announcements.delete_draft') || $canManageAll),
+            'canViewStats'   => $canViewStats,
+            'readStats'      => $readStats,
+            'readReceipts'   => $readReceipts,
+            'readReceiptsDt' => $readReceiptsDt,
+            'receiptFilter'  => $receiptFilter,
         ], 'hr');
     }
 

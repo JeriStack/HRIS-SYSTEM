@@ -1,3 +1,7 @@
+<?php
+use Core\ServerDataTable;
+$dt = $dt ?? [];
+?>
 <div class="content-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
     <div>
         <h1 style="font-size: 1.5rem; font-weight: 700; color: var(--color-text-main, #1E293B); margin: 0 0 0.25rem 0;">Departments Directory</h1>
@@ -13,16 +17,17 @@
     </div>
 </div>
 
-<div class="card" style="background: var(--color-bg-surface, #FFFFFF); border: 1px solid var(--color-border, #E2E8F0); border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); overflow: hidden;">
+<div class="card" data-server-datatable="hr-departments" style="background: var(--color-bg-surface, #FFFFFF); border: 1px solid var(--color-border, #E2E8F0); border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); overflow: hidden;">
+    <?php $dtSearchPlaceholder = 'Search departments by name or description...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
             <thead>
                 <tr style="background: var(--color-bg-subtle, #F8FAFC); border-bottom: 1px solid var(--color-border, #E2E8F0); color: var(--color-text-body, #475569); text-align: left;">
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">ID</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Department Name</th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'id') ?>"><?= ServerDataTable::sortHeader($dt, 'id', 'ID') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'department_name') ?>"><?= ServerDataTable::sortHeader($dt, 'department_name', 'Department Name') ?></th>
                     <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Description</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;">Positions</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;">Active Staff</th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'position_count') ?>"><?= ServerDataTable::sortHeader($dt, 'position_count', 'Positions', 'center') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'active_employee_count') ?>"><?= ServerDataTable::sortHeader($dt, 'active_employee_count', 'Active Staff', 'center') ?></th>
                     <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: right;">Actions</th>
                 </tr>
             </thead>
@@ -84,4 +89,5 @@
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'departments'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

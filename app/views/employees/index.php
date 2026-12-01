@@ -1,7 +1,10 @@
 <?php
+use Core\ServerDataTable;
+
 $canCreateEmployee = can('employees.create');
 $canUpdateEmployee = !empty($canManageHrRecords) || can('employees.update');
 $canDeactivateEmployee = can('employees.deactivate');
+$dt = $dt ?? [];
 ?>
 <div class="content-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
     <div>
@@ -43,15 +46,20 @@ $canDeactivateEmployee = can('employees.deactivate');
     </div>
 </div>
 
+<div data-server-datatable="hr-employees">
 <!-- Search & Filtering Hub -->
 <div class="card" style="background: var(--color-bg-surface, #FFFFFF); border: 1px solid var(--color-border, #E2E8F0); border-radius: 0.75rem; padding: 1rem 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-    <form method="GET" action="<?= url('/hr/employees') ?>" class="search-bar-wrap">
+    <form method="GET" action="<?= url('/hr/employees') ?>" class="search-bar-wrap" data-dt-form>
+        <?php if (!empty($dt['per_page']) && (int)$dt['per_page'] !== (int)($dt['default_per_page'] ?? 10)): ?>
+            <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+        <?php endif; ?>
         <div style="flex: 1; min-width: 240px; position: relative;">
             <input type="text" 
                    name="q" 
                    class="form-input" 
-                   placeholder="Search by Employee ID, Name, or Email..." 
+                   placeholder="Search by Employee ID, Name, Email, or Department..." 
                    value="<?= e($searchQuery ?? '') ?>"
+                   data-dt-search
                    style="width: 100%; padding: 0.55rem 0.85rem; border: 1px solid var(--color-border-dark, #CBD5E1); border-radius: 0.375rem; font-size: 0.875rem; box-sizing: border-box;">
         </div>
 
@@ -79,7 +87,7 @@ $canDeactivateEmployee = can('employees.deactivate');
                 🔍 Search
             </button>
             <?php if (!empty($searchQuery) || !empty($selectedDept) || !empty($selectedStatus) || !empty($sortField) || !empty($searchAlgo)): ?>
-                <a href="<?= url('/hr/employees') ?>" class="btn btn-secondary" style="padding: 0.55rem 0.85rem;" title="Reset Filters">
+                <a href="<?= url('/hr/employees') ?>" class="btn btn-secondary" data-dt-link style="padding: 0.55rem 0.85rem;" title="Reset Filters">
                     ✕ Reset
                 </a>
             <?php endif; ?>
@@ -115,12 +123,12 @@ $canDeactivateEmployee = can('employees.deactivate');
         <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
             <thead>
                 <tr style="background: var(--color-bg-subtle, #F8FAFC); border-bottom: 1px solid var(--color-border, #E2E8F0); color: var(--color-text-body, #475569); text-align: left;">
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Employee No</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Full Name</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Email & Contact</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Department & Role</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;">Status</th>
-                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;">Date Hired</th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'employee_no') ?>"><?= ServerDataTable::sortHeader($dt, 'employee_no', 'Employee No') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'last_name') ?>"><?= ServerDataTable::sortHeader($dt, 'last_name', 'Full Name') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'email') ?>"><?= ServerDataTable::sortHeader($dt, 'email', 'Email & Contact') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'department') ?>"><?= ServerDataTable::sortHeader($dt, 'department', 'Department & Role') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: center;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'employment_status') ?>"><?= ServerDataTable::sortHeader($dt, 'employment_status', 'Status', 'center') ?></th>
+                    <th style="padding: 0.875rem 1.25rem; font-weight: 600;" aria-sort="<?= ServerDataTable::ariaSort($dt, 'date_hired') ?>"><?= ServerDataTable::sortHeader($dt, 'date_hired', 'Date Hired') ?></th>
                     <th style="padding: 0.875rem 1.25rem; font-weight: 600; text-align: right;">Actions</th>
                 </tr>
             </thead>
@@ -214,6 +222,8 @@ $canDeactivateEmployee = can('employees.deactivate');
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'employees'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>
 
 <?php if ($canDeactivateEmployee): ?>

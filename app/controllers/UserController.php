@@ -8,6 +8,7 @@
 namespace App\Controllers;
 
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 use Core\Permission;
 use App\Models\User;
@@ -41,22 +42,71 @@ class UserController extends Controller
      */
     public function index(): void
     {
-        $users = $this->userModel->getAllWithDetails();
+        $allUsers = $this->userModel->getAllWithDetails();
 
         $stats = [
-            'total'     => count($users),
-            'active'    => count(array_filter($users, fn($u) => $u['status'] === 'Active')),
-            'inactive'  => count(array_filter($users, fn($u) => $u['status'] === 'Inactive')),
-            'admins'    => count(array_filter($users, fn($u) => $u['role'] === 'admin')),
-            'hrs'       => count(array_filter($users, fn($u) => $u['role'] === 'hr')),
-            'employees' => count(array_filter($users, fn($u) => $u['role'] === 'employee')),
+            'total'     => count($allUsers),
+            'active'    => count(array_filter($allUsers, fn($u) => $u['status'] === 'Active')),
+            'inactive'  => count(array_filter($allUsers, fn($u) => $u['status'] === 'Inactive')),
+            'admins'    => count(array_filter($allUsers, fn($u) => $u['role'] === 'admin')),
+            'hrs'       => count(array_filter($allUsers, fn($u) => $u['role'] === 'hr')),
+            'employees' => count(array_filter($allUsers, fn($u) => $u['role'] === 'employee')),
         ];
 
+        $roleFilter = strtolower(trim((string)($_GET['role'] ?? '')));
+        if (!in_array($roleFilter, ['admin', 'hr', 'employee'], true)) {
+            $roleFilter = '';
+        }
+        $statusFilter = trim((string)($_GET['status'] ?? ''));
+        if (!in_array($statusFilter, ['Active', 'Inactive'], true)) {
+            $statusFilter = '';
+        }
+
+        $filteredUsers = array_values(array_filter($allUsers, static function (array $u) use ($roleFilter, $statusFilter): bool {
+            if ($roleFilter !== '' && strtolower((string)($u['role'] ?? '')) !== $roleFilter) {
+                return false;
+            }
+            if ($statusFilter !== '' && (string)($u['status'] ?? '') !== $statusFilter) {
+                return false;
+            }
+            return true;
+        }));
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'admin-users',
+            'base_url'         => '/admin/users',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'id',
+            'default_dir'      => 'asc',
+            'allowed_sorts'    => [
+                'id'              => 'id',
+                'username'        => 'username',
+                'role'            => 'role',
+                'status'          => 'status',
+                'employee_name'   => static fn (array $r): string => trim((string)($r['first_name'] ?? '') . ' ' . (string)($r['last_name'] ?? '')),
+                'department_name' => 'department_name',
+                'created_at'      => 'created_at',
+            ],
+            'preserve_params'  => [
+                'role'   => $roleFilter,
+                'status' => $statusFilter,
+            ],
+        ]);
+
+        $dt = ServerDataTable::paginateArray(
+            $filteredUsers,
+            $dtState,
+            ['username', 'email', 'role', 'status', 'first_name', 'last_name', 'employee_no', 'department_name']
+        );
+
         $this->view('users.index', [
-            'pageTitle' => 'User Account & Role Management - Administrator Console',
-            'user'      => currentUser(),
-            'users'     => $users,
-            'stats'     => $stats,
+            'pageTitle'      => 'User Account & Role Management - Administrator Console',
+            'user'           => currentUser(),
+            'users'          => $dt['rows'],
+            'dt'             => $dt,
+            'selectedRole'   => $roleFilter,
+            'selectedStatus' => $statusFilter,
+            'stats'          => $stats,
         ], 'hr');
     }
 
