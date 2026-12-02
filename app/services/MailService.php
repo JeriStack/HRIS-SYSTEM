@@ -30,7 +30,9 @@ class MailService
         if (is_string($mockEnv) && trim($mockEnv) !== '') {
             $envMock = filter_var($mockEnv, FILTER_VALIDATE_BOOLEAN);
         } else {
-            $envMock = getenv('APP_ENV') === 'testing' && empty($this->config['username']);
+            $envMock = getenv('APP_ENV') === 'testing'
+                && empty($this->config['username'])
+                && empty($this->config['api_key']);
         }
         $this->mockMode = $mockMode || $envMock;
     }
@@ -178,6 +180,14 @@ class MailService
             return true;
         }
 
+        $driver = strtolower(trim((string)($this->config['driver'] ?? 'smtp')));
+        if ($driver === 'brevo') {
+            return $this->sendViaBrevoApi($toAddress, $toName, $subject, $htmlBody, $altBody);
+        }
+        if ($driver === 'resend') {
+            return $this->sendViaResendApi($toAddress, $toName, $subject, $htmlBody, $altBody);
+        }
+
         try {
             $mail = $this->createMailer();
             $mail->addAddress($toAddress, $toName);
@@ -204,6 +214,251 @@ class MailService
             error_log('[MailService Exception] Unexpected error sending email to ' . mask_email($toAddress) . ': ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Dispatch an email over HTTPS (port 443) via Brevo Transactional Email API v3.
+     * Works on PaaS free tiers (e.g. Render Free) where outbound SMTP ports 25/465/587 are blocked.
+     */
+    private function sendViaBrevoApi(
+        string $toAddress,
+        string $toName,
+        string $subject,
+        string $htmlBody,
+        ?string $altBody = null
+    ): bool {
+        $apiKey = $this->resolveApiKey();
+        if ($apiKey === '') {
+            $this->lastError = 'Brevo API key (MAIL_API_KEY) is not configured.';
+            error_log('[MailService Brevo] ' . $this->lastError);
+            return false;
+        }
+
+        $fromAddress = (string)($this->config['from']['address'] ?? 'no-reply@hris-system.local');
+        $fromName    = (string)($this->config['from']['name'] ?? 'NEXORA HR');
+        $recipient   = ['email' => $toAddress];
+        if (trim($toName) !== '') {
+            $recipient['name'] = $toName;
+        }
+
+        $payload = [
+            'sender'      => ['name' => $fromName, 'email' => $fromAddress],
+            'to'          => [$recipient],
+            'subject'     => $subject,
+            'htmlContent' => $this->resolveApiHtmlBody($htmlBody),
+            'textContent' => $altBody ?? strip_tags($htmlBody),
+        ];
+
+        return $this->dispatchJsonApi(
+            'Brevo',
+            'https://api.brevo.com/v3/smtp/email',
+            [
+                'api-key: ' . $apiKey,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+            $payload,
+            $toAddress,
+            $apiKey
+        );
+    }
+
+    /**
+     * Dispatch an email over HTTPS (port 443) via Resend REST API.
+     */
+    private function sendViaResendApi(
+        string $toAddress,
+        string $toName,
+        string $subject,
+        string $htmlBody,
+        ?string $altBody = null
+    ): bool {
+        $apiKey = $this->resolveApiKey();
+        if ($apiKey === '') {
+            $this->lastError = 'Resend API key (MAIL_API_KEY) is not configured.';
+            error_log('[MailService Resend] ' . $this->lastError);
+            return false;
+        }
+
+        $fromAddress = (string)($this->config['from']['address'] ?? 'no-reply@hris-system.local');
+        $fromName    = trim((string)($this->config['from']['name'] ?? 'NEXORA HR'));
+        $fromHeader  = $fromName !== '' ? sprintf('%s <%s>', $fromName, $fromAddress) : $fromAddress;
+
+        $payload = [
+            'from'    => $fromHeader,
+            'to'      => [$toAddress],
+            'subject' => $subject,
+            'html'    => $this->resolveApiHtmlBody($htmlBody),
+            'text'    => $altBody ?? strip_tags($htmlBody),
+        ];
+
+        return $this->dispatchJsonApi(
+            'Resend',
+            'https://api.resend.com/emails',
+            [
+                'Authorization: Bearer ' . $apiKey,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+            $payload,
+            $toAddress,
+            $apiKey
+        );
+    }
+
+    /**
+     * Shared JSON API mail dispatcher with safe credential masking.
+     *
+     * @param string[] $headers
+     * @param array<string, mixed> $payload
+     */
+    private function dispatchJsonApi(
+        string $provider,
+        string $endpoint,
+        array $headers,
+        array $payload,
+        string $toAddress,
+        string $secretToMask
+    ): bool {
+        $timeout = max(3, (int)($this->config['timeout'] ?? 15));
+
+        try {
+            $response = $this->postJson($endpoint, $headers, $payload, $timeout);
+            $status = (int)($response['status'] ?? 0);
+            $body   = (string)($response['body'] ?? '');
+            $error  = (string)($response['error'] ?? '');
+
+            if ($status >= 200 && $status < 300) {
+                return true;
+            }
+
+            $detail = $error !== '' ? $error : ("HTTP {$status}: " . substr(trim($body), 0, 300));
+            $safeDetail = $this->maskSecret($detail, $secretToMask);
+            $this->lastError = $safeDetail;
+            error_log("[MailService {$provider}] Failed to send email to " . mask_email($toAddress) . ": {$safeDetail}");
+            return false;
+        } catch (Throwable $e) {
+            $safeError = $this->maskSecret($e->getMessage(), $secretToMask);
+            $this->lastError = $safeError;
+            error_log("[MailService {$provider} Exception] Failed to send email to " . mask_email($toAddress) . ": {$safeError}");
+            return false;
+        }
+    }
+
+    /**
+     * Execute an HTTPS JSON POST request (overridable in unit tests).
+     *
+     * @param string[] $headers
+     * @param array<string, mixed> $payload
+     * @return array{status: int, body: string, error: string}
+     */
+    protected function postJson(string $url, array $headers, array $payload, int $timeout): array
+    {
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            return ['status' => 0, 'body' => '', 'error' => 'Failed to encode mail payload as JSON.'];
+        }
+
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            if ($ch === false) {
+                return ['status' => 0, 'body' => '', 'error' => 'Unable to initialize cURL session.'];
+            }
+
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $json,
+                CURLOPT_HTTPHEADER     => $headers,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => min(10, $timeout),
+                CURLOPT_TIMEOUT        => $timeout,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+
+            $responseBody = curl_exec($ch);
+            $curlError    = curl_error($ch);
+            $httpCode     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+            return [
+                'status' => $httpCode,
+                'body'   => is_string($responseBody) ? $responseBody : '',
+                'error'  => $curlError,
+            ];
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'method'        => 'POST',
+                'header'        => implode("\r\n", $headers) . "\r\n",
+                'content'       => $json,
+                'timeout'       => $timeout,
+                'ignore_errors' => true,
+            ],
+            'ssl' => [
+                'verify_peer'      => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+
+        $responseBody = @file_get_contents($url, false, $context);
+        $statusCode = 0;
+        $responseHeaders = function_exists('http_get_last_response_headers')
+            ? (http_get_last_response_headers() ?? [])
+            : [];
+        foreach ($responseHeaders as $headerLine) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#i', $headerLine, $m)) {
+                $statusCode = (int)$m[1];
+            }
+        }
+
+        return [
+            'status' => $statusCode,
+            'body'   => is_string($responseBody) ? $responseBody : '',
+            'error'  => $responseBody === false && $statusCode === 0 ? 'HTTP stream request failed.' : '',
+        ];
+    }
+
+    /**
+     * Resolve the configured API key (supports MAIL_API_KEY or fallback to SMTP_PASSWORD).
+     */
+    private function resolveApiKey(): string
+    {
+        $apiKey = trim((string)($this->config['api_key'] ?? ''));
+        if ($apiKey !== '') {
+            return $apiKey;
+        }
+        return trim((string)($this->config['password'] ?? ''));
+    }
+
+    /**
+     * Replace SMTP CID inline logo references with an absolute public URL for HTTP email APIs.
+     */
+    private function resolveApiHtmlBody(string $htmlBody): string
+    {
+        if (!str_contains($htmlBody, 'cid:hris_logo')) {
+            return $htmlBody;
+        }
+
+        $baseUrl = rtrim((string)config('config.base_url', ''), '/');
+        if (preg_match('#^https?://#i', $baseUrl)) {
+            $logoUrl = htmlspecialchars($baseUrl . '/assets/img/hris-logo.png', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            return str_replace('cid:hris_logo', $logoUrl, $htmlBody);
+        }
+
+        return $htmlBody;
+    }
+
+    /**
+     * Strip sensitive tokens/passwords before storing or logging errors.
+     */
+    private function maskSecret(string $message, string $secret): string
+    {
+        $masked = (string)preg_replace('/password=[^\s]+/i', 'password=***', $message);
+        if ($secret !== '') {
+            $masked = str_replace($secret, '***', $masked);
+        }
+        return $masked;
     }
 
     /**
