@@ -175,7 +175,7 @@ SET @col_exists = (
 
 SET @sql = IF(@col_exists = 0, 
     'ALTER TABLE `users` ADD COLUMN `role_id` INT UNSIGNED NULL AFTER `role`, ADD INDEX `idx_users_role_id` (`role_id`), ADD CONSTRAINT `fk_users_role_id` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL ON UPDATE CASCADE', 
-    'SELECT "Column role_id already exists on users table"'
+    'SELECT ''Column role_id already exists on users table'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;

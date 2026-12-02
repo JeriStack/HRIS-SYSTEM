@@ -16,7 +16,7 @@ SET @col_exists = (
 
 SET @sql = IF(@col_exists = 0, 
     'ALTER TABLE `users` ADD COLUMN `email` VARCHAR(100) NULL AFTER `employee_id`', 
-    'SELECT "Column email already exists on users table"'
+    'SELECT ''Column email already exists on users table'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
@@ -39,7 +39,7 @@ SET @idx_exists = (
 
 SET @sql = IF(@idx_exists = 0, 
     'ALTER TABLE `users` ADD CONSTRAINT `uq_users_email` UNIQUE (`email`)', 
-    'SELECT "Index uq_users_email already exists"'
+    'SELECT ''Index uq_users_email already exists'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;

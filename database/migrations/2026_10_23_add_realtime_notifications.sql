@@ -18,7 +18,7 @@ SET @col_exists = (
 );
 SET @sql = IF(@col_exists = 0,
     'ALTER TABLE `notifications` ADD COLUMN `event_type` VARCHAR(64) NULL DEFAULT NULL AFTER `type`',
-    'SELECT "Column notifications.event_type already exists"'
+    'SELECT ''Column notifications.event_type already exists'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
@@ -31,7 +31,7 @@ SET @col_exists = (
 );
 SET @sql = IF(@col_exists = 0,
     'ALTER TABLE `notifications` ADD COLUMN `entity_id` INT UNSIGNED NULL DEFAULT NULL AFTER `event_type`',
-    'SELECT "Column notifications.entity_id already exists"'
+    'SELECT ''Column notifications.entity_id already exists'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;

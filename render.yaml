@@ -1,0 +1,78 @@
+# ==============================================================================
+# Render.com Blueprint — NEXORA HR (Free Tier + External Aiven MySQL 8.0)
+# Docs: https://docs.render.com/blueprint-spec
+# ==============================================================================
+services:
+  - type: web
+    name: nexora-hr
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: APP_NAME
+        value: NEXORA HR
+      - key: APP_ENV
+        value: production
+      - key: TIMEZONE
+        value: Asia/Manila
+      - key: SESSION_LIFETIME
+        value: "1800"
+      - key: SESSION_ABSOLUTE_LIFETIME
+        value: "43200"
+      - key: STEP_UP_WINDOW
+        value: "900"
+      - key: WS_ENABLED
+        value: "false"
+      - key: TRUSTED_PROXIES
+        value: 127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10
+      - key: DB_DRIVER
+        value: mysql
+      - key: DB_CHARSET
+        value: utf8mb4
+      - key: DB_SSL_MODE
+        value: required
+      - key: MAIL_DRIVER
+        value: smtp
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_ENCRYPTION
+        value: tls
+      - key: MAIL_FROM_NAME
+        value: NEXORA HR
+      - key: MAIL_DEBUG
+        value: "0"
+      # --- Set these secrets in Render Dashboard (never commit values) ---
+      - key: BASE_URL
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_DATABASE
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_CA_PEM
+        sync: false
+      - key: OTP_PEPPER_SECRET
+        generateValue: true
+      - key: TOTP_ENCRYPTION_KEY
+        generateValue: true
+      - key: TRUSTED_DEVICE_PEPPER
+        generateValue: true
+      - key: PASSWORD_RESET_PEPPER
+        generateValue: true
+      - key: PUBLIC_SUPPORT_PEPPER
+        generateValue: true
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        sync: false

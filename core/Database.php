@@ -71,6 +71,8 @@ class Database
             PDO::ATTR_TIMEOUT            => (int)(getenv('DB_CONNECT_TIMEOUT') ?: 5),
         ];
 
+        $this->applyMysqlSslOptions($driver, $options);
+
         $dsn = "{$driver}:host={$host};port={$port};dbname={$database};charset={$charset}";
 
         try {
@@ -127,6 +129,67 @@ class Database
             self::$instance->connection = null;
             self::$instance->connected = false;
             self::$instance = null;
+        }
+    }
+
+    /**
+     * Apply optional MySQL TLS/SSL PDO attributes for managed cloud databases (e.g. Aiven, TiDB, RDS).
+     *
+     * Supported env vars:
+     *   DB_SSL_MODE    : disabled (default), required, verify_ca, verify_identity
+     *   DB_SSL_CA      : path to a PEM CA certificate bundle on disk
+     *   DB_SSL_CA_PEM  : inline PEM CA certificate (supports literal \n escapes for PaaS env vars)
+     *
+     * @param array<int, mixed> $options
+     */
+    private function applyMysqlSslOptions(string $driver, array &$options): void
+    {
+        if (strtolower($driver) !== 'mysql') {
+            return;
+        }
+
+        $sslMode = strtolower(trim((string)(getenv('DB_SSL_MODE') ?: ($_ENV['DB_SSL_MODE'] ?? ''))));
+        $caPath = trim((string)(getenv('DB_SSL_CA') ?: ($_ENV['DB_SSL_CA'] ?? '')));
+        $caPem = (string)(getenv('DB_SSL_CA_PEM') ?: ($_ENV['DB_SSL_CA_PEM'] ?? ''));
+
+        if ($sslMode === '' && $caPath === '' && trim($caPem) === '') {
+            return;
+        }
+        if ($sslMode === 'disabled' || $sslMode === 'off' || $sslMode === 'false') {
+            return;
+        }
+
+        if ($caPath === '' && trim($caPem) !== '') {
+            $normalizedPem = str_replace(['\\r\\n', '\\n'], "\n", trim($caPem));
+            $tmpCaFile = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'hris_db_ca_' . md5($normalizedPem) . '.pem';
+            if (!is_file($tmpCaFile)) {
+                @file_put_contents($tmpCaFile, $normalizedPem . "\n");
+                @chmod($tmpCaFile, 0600);
+            }
+            if (is_file($tmpCaFile)) {
+                $caPath = $tmpCaFile;
+            }
+        }
+
+        $attrSslCa = defined('Pdo\\Mysql::ATTR_SSL_CA')
+            ? constant('Pdo\\Mysql::ATTR_SSL_CA')
+            : PDO::MYSQL_ATTR_SSL_CA;
+        $attrSslVerify = defined('Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+            ? constant('Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+            : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
+
+        $strictVerify = in_array($sslMode, ['verify_ca', 'verify_identity'], true);
+
+        if ($caPath !== '' && is_file($caPath)) {
+            $options[$attrSslCa] = $caPath;
+            $options[$attrSslVerify] = $strictVerify;
+        } else {
+            // Enable TLS encryption even when no custom CA path is provided (e.g. DB_SSL_MODE=required)
+            $systemCa = '/etc/ssl/certs/ca-certificates.crt';
+            if (is_file($systemCa)) {
+                $options[$attrSslCa] = $systemCa;
+            }
+            $options[$attrSslVerify] = $strictVerify;
         }
     }
 }
