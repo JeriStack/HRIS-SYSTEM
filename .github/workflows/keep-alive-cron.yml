@@ -1,0 +1,98 @@
+# ==============================================================================
+# GitHub Actions — Render Keep-Alive & Scheduled Tasks Cron
+# Runs every 10 minutes to:
+#   1. Ping GET /api/v1/health so Render Free does not spin down after 15m idle.
+#   2. Optionally trigger POST /api/v1/cron/run (when CRON_SECRET is set) to run
+#      due NEXORA HR maintenance tasks (scheduled announcements, outbox/queue
+#      drain, expired OTP/session cleanup, leave reminders).
+#
+# Required GitHub Repository Configuration (Settings -> Secrets and variables -> Actions):
+#   - Variable: APP_URL      (e.g. https://nexora-hr-ujbx.onrender.com)
+#   - Secret:   CRON_SECRET  (optional; copy auto-generated value from Render Environment)
+# ==============================================================================
+name: Keep-Alive & Scheduled Tasks Cron
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive-cron
+  cancel-in-progress: true
+
+jobs:
+  ping-and-run-cron:
+    name: Keep Render Awake & Run Due Tasks
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Check APP_URL configuration
+        id: config
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          CLEAN_URL="${APP_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "APP_URL repository variable is not set. Skipping keep-alive ping."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$CLEAN_URL" in
+            https://*)
+              echo "configured=true" >> "$GITHUB_OUTPUT"
+              echo "base_url=$CLEAN_URL" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::APP_URL must start with https://"
+              exit 1
+              ;;
+          esac
+
+      - name: Keep-alive health ping
+        if: steps.config.outputs.configured == 'true'
+        env:
+          BASE_URL: ${{ steps.config.outputs.base_url }}
+        run: |
+          echo "Pinging ${BASE_URL}/api/v1/health..."
+          HTTP_CODE=$(curl --silent --show-error --output /tmp/health.json \
+            --write-out "%{http_code}" \
+            --connect-timeout 15 \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 5 \
+            "${BASE_URL}/api/v1/health")
+          echo "Health check HTTP status: ${HTTP_CODE}"
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Health check failed with HTTP ${HTTP_CODE}"
+            exit 1
+          fi
+
+      - name: Trigger authenticated scheduled tasks runner
+        if: steps.config.outputs.configured == 'true'
+        env:
+          BASE_URL: ${{ steps.config.outputs.base_url }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET secret is not set; skipping /api/v1/cron/run (health ping completed)."
+            exit 0
+          fi
+          echo "Triggering ${BASE_URL}/api/v1/cron/run..."
+          HTTP_CODE=$(curl --silent --show-error --output /tmp/cron.json \
+            --write-out "%{http_code}" \
+            --request POST \
+            --connect-timeout 15 \
+            --max-time 60 \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            --header "Accept: application/json" \
+            "${BASE_URL}/api/v1/cron/run")
+          echo "Cron endpoint HTTP status: ${HTTP_CODE}"
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Cron execution failed with HTTP ${HTTP_CODE}"
+            exit 1
+          fi

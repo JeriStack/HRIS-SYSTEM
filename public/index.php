@@ -37,6 +37,7 @@ use App\Controllers\Api\DepartmentController as ApiDepartmentController;
 use App\Controllers\Api\PositionController as ApiPositionController;
 use App\Controllers\Api\LeaveController as ApiLeaveController;
 use App\Controllers\Api\HealthController as ApiHealthController;
+use App\Controllers\Api\CronController as ApiCronController;
 use App\Controllers\Api\DocsController as ApiDocsController;
 
 try {
@@ -277,8 +278,9 @@ try {
     // REST API v1 Core Routes
     // =========================================================================
 
-    // Group: Health and Diagnostics
+    // Group: Health, Diagnostics, and Authenticated HTTP Cron Runner
     $router->get('/api/v1/health', [ApiHealthController::class, 'health']);
+    $router->post('/api/v1/cron/run', [ApiCronController::class, 'run']);
 
     // Group: Authentication
     $router->get('/api/v1/auth/csrf', [ApiAuthController::class, 'csrf']);
