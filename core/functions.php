@@ -76,6 +76,10 @@ if (!function_exists('absolute_url')) {
     {
         $resolved = url($path);
         if (!preg_match('#^https?://#i', $resolved)) {
+            $appEnv = strtolower((string)config('config.app_env', 'production'));
+            if (!in_array($appEnv, ['development', 'local', 'testing'], true)) {
+                throw new \RuntimeException('BASE_URL must be configured as an absolute http(s) URL in production.');
+            }
             $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
             $rawHost = trim((string)($_SERVER['HTTP_HOST'] ?? 'localhost:8080'));
             $host = preg_match('/^[a-zA-Z0-9.\-:\[\]]+$/', $rawHost) ? $rawHost : 'localhost:8080';

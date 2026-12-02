@@ -14,22 +14,40 @@ declare(strict_types=1);
  * 4. Permission Audit History
  */
 
-$rolesOverview = $rolesOverview ?? [];
+$rolesOverviewRaw = $rolesOverview ?? [];
+$rolesOverview = [];
+foreach ($rolesOverviewRaw as $key => $row) {
+    if (is_array($row) && isset($row['slug'])) {
+        $rolesOverview[(string)$row['slug']] = $row;
+    } elseif (is_string($key) && is_array($row)) {
+        $rolesOverview[$key] = $row;
+    }
+}
 $groupedPermissions = $groupedPermissions ?? [];
 $rolePermissionsMap = $rolePermissionsMap ?? [];
 $recentAuditLogs = $recentAuditLogs ?? [];
 $userAccessList = $userAccessList ?? [];
 
-$totalPermCount = count(\Core\PermissionRegistry::PERMISSIONS);
+$canonicalSlugs = array_keys(\Core\PermissionRegistry::PERMISSIONS);
+$totalPermCount = count($canonicalSlugs);
+$countCanonical = static function (array $permMap) use ($canonicalSlugs): int {
+    $count = 0;
+    foreach ($canonicalSlugs as $slug) {
+        if (($permMap[$slug] ?? false) === true) {
+            $count++;
+        }
+    }
+    return $count;
+};
 $adminPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_ADMIN] ?? [];
-$adminActiveCount = count(array_filter($adminPerms, fn($v) => $v === true));
+$adminActiveCount = $countCanonical($adminPerms);
 if ($adminActiveCount === 0) {
     $adminActiveCount = \Core\PermissionRegistry::getDefaultPermissionCount(\Core\PermissionRegistry::ROLE_ADMIN);
 }
 $hrPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_HR] ?? [];
-$hrActiveCount = count(array_filter($hrPerms, fn($v) => $v === true));
+$hrActiveCount = $countCanonical($hrPerms);
 $empPerms = $rolePermissionsMap[\Core\PermissionRegistry::ROLE_EMPLOYEE] ?? [];
-$empActiveCount = count(array_filter($empPerms, fn($v) => $v === true));
+$empActiveCount = $countCanonical($empPerms);
 
 $activeTab = $_GET['tab'] ?? 'matrix';
 if (!in_array($activeTab, ['overview', 'matrix', 'users', 'audit'], true)) {
@@ -654,7 +672,13 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
      SECTION 3: USER ACCESS MANAGEMENT (PAGE 3)
      ========================================================================= -->
 <?php if ($activeTab === 'users'): ?>
-<div class="user-access-section" style="margin-bottom: var(--space-6);">
+<?php
+$usersDt = $usersDt ?? [];
+$usersRoleFilter = (string)($usersRoleFilter ?? '');
+$usersStatusFilter = (string)($usersStatusFilter ?? '');
+$usersSearchVal = (string)($usersDt['search'] ?? '');
+?>
+<div class="user-access-section" style="margin-bottom: var(--space-6);" data-server-datatable="admin-role-users">
     <div class="card">
         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <div>
@@ -670,47 +694,55 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
             </a>
         </div>
 
-        <!-- Filter & Search Toolbar -->
-        <div style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); border-bottom: 1px solid var(--color-border); display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
-            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; flex: 1; max-width: 650px;">
-                <!-- Search user by name/email/username -->
+        <!-- Server-Side Filter & Search Toolbar -->
+        <form method="GET" action="<?= url('/admin/roles') ?>" data-dt-form style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); border-bottom: 1px solid var(--color-border); display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 0;">
+            <input type="hidden" name="tab" value="users">
+            <?php if (!empty($usersDt['sort'])): ?>
+                <input type="hidden" name="users_sort" value="<?= e((string)$usersDt['sort']) ?>">
+                <input type="hidden" name="users_dir" value="<?= e((string)($usersDt['dir'] ?? 'asc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($usersDt['per_page'] ?? 10) !== (int)($usersDt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="users_per_page" value="<?= (int)$usersDt['per_page'] ?>">
+            <?php endif; ?>
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; flex: 1; max-width: 720px; align-items: center;">
                 <div style="position: relative; flex: 1; min-width: 220px;">
                     <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); font-size: 0.875rem; color: var(--color-text-muted);" aria-hidden="true">🔍</span>
-                    <input type="text" id="userSearchInput" class="form-control" placeholder="Search by name, username, or email..." 
-                           style="padding-left: 2.25rem; font-size: 0.875rem;" oninput="filterUserRows()">
+                    <input type="search" id="userSearchInput" name="users_q" value="<?= e($usersSearchVal) ?>" data-dt-search class="form-control" placeholder="Search by name, username, or email..." style="padding-left: 2.25rem; font-size: 0.875rem;">
                 </div>
-                <!-- Role Filter -->
-                <div style="min-width: 160px;">
-                    <select id="userRoleFilter" class="form-control" style="font-size: 0.875rem;" onchange="filterUserRows()">
+                <div style="min-width: 150px;">
+                    <select id="userRoleFilter" name="users_role" class="form-control" style="font-size: 0.875rem;" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="">All Roles</option>
-                        <option value="admin">Administrator</option>
-                        <option value="hr">Human Resources</option>
-                        <option value="employee">Employee</option>
+                        <option value="admin" <?= $usersRoleFilter === 'admin' ? 'selected' : '' ?>>Administrator</option>
+                        <option value="hr" <?= $usersRoleFilter === 'hr' ? 'selected' : '' ?>>Human Resources</option>
+                        <option value="employee" <?= $usersRoleFilter === 'employee' ? 'selected' : '' ?>>Employee</option>
                     </select>
                 </div>
-                <!-- Status Filter -->
-                <div style="min-width: 140px;">
-                    <select id="userStatusFilter" class="form-control" style="font-size: 0.875rem;" onchange="filterUserRows()">
+                <div style="min-width: 135px;">
+                    <select id="userStatusFilter" name="users_status" class="form-control" style="font-size: 0.875rem;" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="">All Statuses</option>
-                        <option value="Active">Active</option>
-                        <option value="Inactive">Inactive</option>
+                        <option value="Active" <?= $usersStatusFilter === 'Active' ? 'selected' : '' ?>>Active</option>
+                        <option value="Inactive" <?= $usersStatusFilter === 'Inactive' ? 'selected' : '' ?>>Inactive</option>
                     </select>
                 </div>
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+                <?php if ($usersSearchVal !== '' || $usersRoleFilter !== '' || $usersStatusFilter !== ''): ?>
+                    <a href="<?= url('/admin/roles?tab=users') ?>" class="btn btn-outline btn-sm" data-dt-link>Clear</a>
+                <?php endif; ?>
             </div>
 
             <div style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                Showing <strong id="visibleUserCount"><?= count($userAccessList) ?></strong> Accounts
+                Total <strong id="visibleUserCount"><?= (int)($usersDt['total'] ?? count($userAccessList)) ?></strong> Accounts
             </div>
-        </div>
+        </form>
 
         <div class="table-responsive">
             <table class="table table-hover" id="userAccessTable" aria-label="User Access Directory">
                 <thead>
                     <tr>
-                        <th style="width: 260px;">Employee / User</th>
-                        <th>Email Address</th>
-                        <th style="width: 160px;">Assigned Role</th>
-                        <th style="width: 110px; text-align: center;">Account Status</th>
+                        <th style="width: 260px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($usersDt, 'username') ?>"><?= \Core\ServerDataTable::sortHeader($usersDt, 'username', 'Employee / User') ?></th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($usersDt, 'email') ?>"><?= \Core\ServerDataTable::sortHeader($usersDt, 'email', 'Email Address') ?></th>
+                        <th style="width: 160px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($usersDt, 'role') ?>"><?= \Core\ServerDataTable::sortHeader($usersDt, 'role', 'Assigned Role') ?></th>
+                        <th style="width: 110px; text-align: center;" aria-sort="<?= \Core\ServerDataTable::ariaSort($usersDt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($usersDt, 'status', 'Account Status', 'center') ?></th>
                         <th style="width: 160px; text-align: center;">Enabled Permissions</th>
                         <th style="width: 140px; text-align: right;">Access Inspection</th>
                     </tr>
@@ -797,7 +829,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                                                 "employee_no" => $u["employee_no"] ?? "N/A",
                                                 "created_at" => $u["created_at"],
                                                 "effective_count" => $effectiveCount
-                                            ]) ?>)'
+                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                             aria-label="Inspect access for <?= e($fullName) ?>">
                                         Inspect Access
                                     </button>
@@ -808,6 +840,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                 </tbody>
             </table>
         </div>
+        <?php $dt = $usersDt; $dtLabel = 'accounts'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
     </div>
 </div>
 
@@ -886,7 +919,13 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
      SECTION 4: PERMISSION AUDIT HISTORY (PAGE 4)
      ========================================================================= -->
 <?php if ($activeTab === 'audit'): ?>
-<div class="permission-audit-section" style="margin-bottom: var(--space-6);">
+<?php
+$auditDt = $auditDt ?? [];
+$auditRoleFilter = (string)($auditRoleFilter ?? '');
+$auditActionFilter = (string)($auditActionFilter ?? '');
+$auditSearchVal = (string)($auditDt['search'] ?? '');
+?>
+<div class="permission-audit-section" style="margin-bottom: var(--space-6);" data-server-datatable="admin-role-audit">
     <div class="card">
         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <div>
@@ -900,48 +939,56 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
             <span class="badge badge-success">ZERO TAMPERING</span>
         </div>
 
-        <!-- Filter & Search Toolbar -->
-        <div style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); border-bottom: 1px solid var(--color-border); display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
-            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; flex: 1; max-width: 650px;">
-                <!-- Search by Actor / Permission / IP -->
+        <!-- Server-Side Filter & Search Toolbar -->
+        <form method="GET" action="<?= url('/admin/roles') ?>" data-dt-form style="padding: var(--space-4) var(--space-6); background: var(--color-bg-muted); border-bottom: 1px solid var(--color-border); display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 0;">
+            <input type="hidden" name="tab" value="audit">
+            <?php if (!empty($auditDt['sort'])): ?>
+                <input type="hidden" name="audit_sort" value="<?= e((string)$auditDt['sort']) ?>">
+                <input type="hidden" name="audit_dir" value="<?= e((string)($auditDt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($auditDt['per_page'] ?? 10) !== (int)($auditDt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="audit_per_page" value="<?= (int)$auditDt['per_page'] ?>">
+            <?php endif; ?>
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; flex: 1; max-width: 720px; align-items: center;">
                 <div style="position: relative; flex: 1; min-width: 220px;">
                     <span style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); font-size: 0.875rem; color: var(--color-text-muted);" aria-hidden="true">🔍</span>
-                    <input type="text" id="auditSearchInput" class="form-control" placeholder="Search by administrator, permission, IP..." 
-                           style="padding-left: 2.25rem; font-size: 0.875rem;" oninput="filterAuditRows()">
+                    <input type="search" id="auditSearchInput" name="audit_q" value="<?= e($auditSearchVal) ?>" data-dt-search class="form-control" placeholder="Search by administrator, permission, IP..." style="padding-left: 2.25rem; font-size: 0.875rem;">
                 </div>
-                <!-- Role Filter -->
                 <div style="min-width: 140px;">
-                    <select id="auditRoleFilter" class="form-control" style="font-size: 0.875rem;" onchange="filterAuditRows()">
+                    <select id="auditRoleFilter" name="audit_role" class="form-control" style="font-size: 0.875rem;" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="">All Roles</option>
-                        <option value="hr">Human Resources</option>
-                        <option value="employee">Employee</option>
+                        <option value="hr" <?= $auditRoleFilter === 'hr' ? 'selected' : '' ?>>Human Resources</option>
+                        <option value="employee" <?= $auditRoleFilter === 'employee' ? 'selected' : '' ?>>Employee</option>
                     </select>
                 </div>
-                <!-- Action Filter -->
                 <div style="min-width: 140px;">
-                    <select id="auditActionFilter" class="form-control" style="font-size: 0.875rem;" onchange="filterAuditRows()">
+                    <select id="auditActionFilter" name="audit_action" class="form-control" style="font-size: 0.875rem;" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="">All Actions</option>
-                        <option value="GRANTED">Granted</option>
-                        <option value="REVOKED">Revoked</option>
+                        <option value="GRANTED" <?= $auditActionFilter === 'GRANTED' ? 'selected' : '' ?>>Granted</option>
+                        <option value="REVOKED" <?= $auditActionFilter === 'REVOKED' ? 'selected' : '' ?>>Revoked</option>
                     </select>
                 </div>
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+                <?php if ($auditSearchVal !== '' || $auditRoleFilter !== '' || $auditActionFilter !== ''): ?>
+                    <a href="<?= url('/admin/roles?tab=audit') ?>" class="btn btn-outline btn-sm" data-dt-link>Clear</a>
+                <?php endif; ?>
             </div>
 
             <div style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                Showing <strong id="visibleAuditCount"><?= count($recentAuditLogs) ?></strong> Audit Events
+                Total <strong id="visibleAuditCount"><?= (int)($auditDt['total'] ?? count($recentAuditLogs)) ?></strong> Audit Events
             </div>
-        </div>
+        </form>
 
         <div class="table-responsive">
             <table class="table table-hover" id="auditTable" aria-label="Permission Audit Log History">
                 <thead>
                     <tr>
-                        <th style="width: 170px;">Timestamp</th>
-                        <th style="width: 150px;">Administrator</th>
-                        <th style="width: 140px;">Target Role</th>
-                        <th>Permission Name / Technical Slug</th>
-                        <th style="width: 110px; text-align: center;">Action</th>
-                        <th style="width: 130px;">IP Address</th>
+                        <th style="width: 170px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'created_at', 'Timestamp') ?></th>
+                        <th style="width: 150px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'actor_username') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'actor_username', 'Administrator') ?></th>
+                        <th style="width: 140px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'target_role') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'target_role', 'Target Role') ?></th>
+                        <th aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'permission_name') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'permission_name', 'Permission Name / Technical Slug') ?></th>
+                        <th style="width: 110px; text-align: center;" aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'action', 'Action', 'center') ?></th>
+                        <th style="width: 130px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($auditDt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($auditDt, 'ip_address', 'IP Address') ?></th>
                         <th style="width: 100px; text-align: right;">Details</th>
                     </tr>
                 </thead>
@@ -1001,7 +1048,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                                                 "action" => $isGranted ? "GRANTED" : "REVOKED",
                                                 "ip" => $log["ip_address"] ?? "127.0.0.1",
                                                 "agent" => $log["user_agent"] ?? "Web Client"
-                                            ]) ?>)'
+                                            ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'
                                             aria-label="Inspect audit event #<?= (int)$log['id'] ?>">
                                         Inspect
                                     </button>
@@ -1012,6 +1059,7 @@ $targetRoleName = $matrixRole === 'hr' ? 'Human Resources' : 'Employee';
                 </tbody>
             </table>
         </div>
+        <?php $dt = $auditDt; $dtLabel = 'audit events'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
     </div>
 </div>
 
@@ -1258,8 +1306,9 @@ function openSaveModal() {
     let sensitiveTouched = [];
 
     const sensitiveSlugs = [
-        'users.deactivate', 'employees.deactivate', 'leave.approve', 
-        'leave.policies.manage', 'settings.general', 'security.manage'
+        'users.deactivate', 'employees.deactivate', 'leave.approve',
+        'leave_policies.manage', 'system_settings.manage', 'auth_settings.manage',
+        'roles.manage', 'support.confidential_handle'
     ];
 
     checkboxes.forEach(cb => {

@@ -280,7 +280,7 @@ dialog.ann-native-dialog::backdrop {
                                 <?php if ($canPublish): ?>
                                     <option value="publish" <?= $defaultPublishMode === 'publish' ? 'selected' : '' ?>>Publish Immediately</option>
                                 <?php endif; ?>
-                                <?php if ($canSchedule): ?>
+                                <?php if ($canSchedule && $currentStatus !== 'Expired'): ?>
                                     <option value="schedule" <?= $defaultPublishMode === 'schedule' ? 'selected' : '' ?>>Schedule for Future Date &amp; Time</option>
                                 <?php endif; ?>
                             </select>

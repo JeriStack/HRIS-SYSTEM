@@ -300,22 +300,25 @@ All API responses follow a structured JSON response envelope:
 
 ---
 
-### 4.6 Company Announcements Management (`/api/v1/hr/announcements` & `/api/v1/employee/announcements`)
+### 4.6 Company Announcements Management (`/api/v1/announcements` & `/api/v1/employee/announcements`)
+
+> **Canonical Schema:** Full request/response payloads for all **49** REST API v1 paths are auto-generated from PHP `#[OA\*]` attributes into [`docs/api/openapi.yaml`](../api/openapi.yaml) and [`docs/api/openapi.json`](../api/openapi.json) (`composer swagger:generate`, viewable in Swagger UI at `/docs` or `:8083`).
 
 #### HR Announcements Management Endpoints
-* **`GET /api/v1/hr/announcements`** — Paginated list of announcements with status, category, priority, audience, and search filters plus summary counts (`hr`, `announcements.view_manage`).
-* **`POST /api/v1/hr/announcements`** — Create draft, scheduled, or immediately published announcement (`hr`, `announcements.create`).
-* **`GET /api/v1/hr/announcements/{id}`** — Retrieve full announcement detail, targets, attachments, and delivery/read analytics (`hr`, `announcements.view_manage`).
-* **`PUT /api/v1/hr/announcements/{id}`** — Update announcement fields and audience targets (`hr`, `announcements.edit`).
-* **`POST /api/v1/hr/announcements/{id}/publish`** — Immediately publish a Draft or Scheduled announcement (`hr`, `announcements.publish`).
-* **`POST /api/v1/hr/announcements/{id}/schedule`** — Schedule a Draft or Scheduled announcement for future publication (`hr`, `announcements.schedule`).
-* **`POST /api/v1/hr/announcements/{id}/archive`** — Archive an announcement (`hr`, `announcements.archive`).
-* **`DELETE /api/v1/hr/announcements/{id}`** — Permanently delete an unpublished `Draft` announcement (`hr`, `announcements.delete_draft`).
+* **`GET /api/v1/announcements`** — Paginated list of announcements with status, category, priority, audience, and search filters (`hr`, `announcements.view`).
+* **`POST /api/v1/announcements`** — Create draft, scheduled, or immediately published announcement (`hr`, `announcements.create`).
+* **`GET /api/v1/announcements/{id}`** — Retrieve full announcement detail, targets, and attachments (`hr`, `announcements.view`).
+* **`PUT /api/v1/announcements/{id}`** — Update announcement fields and audience targets (`hr`, `announcements.edit_own` / `announcements.manage_all`).
+* **`POST /api/v1/announcements/{id}/publish`** — Immediately publish a Draft or Scheduled announcement (`hr`, `announcements.publish`).
+* **`POST /api/v1/announcements/{id}/schedule`** & **`POST /api/v1/announcements/{id}/cancel-schedule`** — Schedule or cancel scheduled publication (`hr`, `announcements.schedule`).
+* **`POST /api/v1/announcements/{id}/archive`** — Archive an announcement (`hr`, `announcements.archive`).
+* **`DELETE /api/v1/announcements/{id}`** — Permanently delete an unpublished `Draft` announcement (`hr`, `announcements.delete_draft`).
+* **`GET /api/v1/announcements/{id}/statistics`** & **`GET /api/v1/announcements/{id}/reads`** — Read statistics & receipts (`hr`, `announcements.stats_own` / `announcements.stats_all`).
 
 #### Employee Announcements Feed & Receipt Endpoints
-* **`GET /api/v1/employee/announcements`** — Paginated list of published, non-expired announcements targeted to the authenticated employee's active profile and department (`employee`, `announcements.read`).
-* **`GET /api/v1/employee/announcements/unread-count`** — Returns `{ "unread_count": N }` for targeted unread announcements (`employee`, `announcements.read`).
-* **`GET /api/v1/employee/announcements/{id}`** — Retrieve targeted announcement detail and automatically record `read_at` receipt (`employee`, `announcements.read`).
-* **`POST /api/v1/employee/announcements/{id}/read`** — Idempotently mark a targeted announcement as read or acknowledged (`employee`, `announcements.acknowledge`).
+* **`GET /api/v1/employee/announcements`** — Paginated list of published, non-expired announcements targeted to the authenticated employee (`employee`, `announcements.feed`).
+* **`GET /api/v1/employee/announcements/unread-count`** — Returns `{ "unread_count": N }` for targeted unread announcements (`employee`, `announcements.feed`).
+* **`GET /api/v1/employee/announcements/{id}`** — Retrieve targeted announcement detail and record `read_at` receipt (`employee`, `announcements.feed`).
+* **`POST /api/v1/employee/announcements/{id}/read`** — Idempotently mark a targeted announcement as read/acknowledged (`employee`, `announcements.feed`).
 
 

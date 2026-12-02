@@ -175,6 +175,29 @@ class MySqlOutboxRepository implements OutboxRepositoryInterface
         $stmt->execute(['id' => $id]);
     }
 
+    /**
+     * Mark pending outbox entries for an aggregate event as PROCESSED after
+     * successful immediate post-commit synchronous dispatch (prevents duplicate relay).
+     */
+    public function markPendingProcessedForAggregate(string $aggregateType, string $aggregateId, string $eventType): void
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE outbox_events
+            SET status = 'PROCESSED',
+                processed_at = NOW(6),
+                claimed_by = NULL
+            WHERE aggregate_type = :agg_type
+              AND aggregate_id = :agg_id
+              AND event_type = :evt_type
+              AND status = 'PENDING'
+        ");
+        $stmt->execute([
+            'agg_type' => $aggregateType,
+            'agg_id'   => $aggregateId,
+            'evt_type' => $eventType,
+        ]);
+    }
+
     public function markFailed(
         int $id,
         string $errorMessage,
@@ -230,11 +253,14 @@ class MySqlOutboxRepository implements OutboxRepositoryInterface
 
         $stmt = $this->pdo->prepare("
             UPDATE outbox_events
-            SET status = 'PENDING',
+            SET status = CASE WHEN attempts + 1 >= max_attempts THEN 'FAILED' ELSE 'PENDING' END,
                 attempts = attempts + 1,
                 claimed_by = NULL,
-                next_attempt_at = NOW(6),
-                last_error = 'Claim lease expired; recovered by worker reaper'
+                next_attempt_at = CASE WHEN attempts + 1 >= max_attempts THEN next_attempt_at ELSE NOW(6) END,
+                last_error = CASE
+                    WHEN attempts + 1 >= max_attempts THEN 'Claim lease expired repeatedly; max attempts reached'
+                    ELSE 'Claim lease expired; recovered by worker reaper'
+                END
             WHERE status = 'PROCESSING'
               AND claimed_at < DATE_SUB(NOW(6), INTERVAL :lease SECOND)
         ");

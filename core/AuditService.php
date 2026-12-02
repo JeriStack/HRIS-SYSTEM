@@ -31,6 +31,9 @@ class AuditService
     public const STATUS_FAILURE = 'FAILURE';
     public const STATUS_WARNING = 'WARNING';
 
+    public const CSV_MAX_ROWS = 10000;
+    public const CSV_CHUNK_SIZE = 500;
+
     private const SENSITIVE_KEYS = [
         'password',
         'password_hash',
@@ -342,9 +345,12 @@ class AuditService
      * Retrieve filtered audit logs with actor and employee profile details.
      *
      * @param array<string, mixed> $filters
+     * @param int                  $limit
+     * @param int                  $offset
+     * @param string               $orderBy Strictly allowlisted SQL ORDER BY expression
      * @return array<int, array<string, mixed>>
      */
-    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0): array
+    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0, string $orderBy = 'a.id DESC'): array
     {
         $pdo = $this->getPdo();
         if ($pdo === null) {
@@ -424,7 +430,18 @@ class AuditService
             $params['entity_id'] = trim((string)$filters['entity_id']);
         }
 
-        $sql .= " ORDER BY a.id DESC LIMIT " . (int)$limit . " OFFSET " . (int)$offset;
+        $allowedOrderExprs = [
+            'a.id DESC', 'a.id ASC',
+            'a.created_at DESC', 'a.created_at ASC',
+            'u.username DESC', 'u.username ASC',
+            'a.action DESC', 'a.action ASC',
+            'a.category DESC', 'a.category ASC',
+            'a.entity_type DESC', 'a.entity_type ASC',
+            'a.status DESC', 'a.status ASC',
+            'a.ip_address DESC', 'a.ip_address ASC',
+        ];
+        $safeOrder = in_array($orderBy, $allowedOrderExprs, true) ? $orderBy : 'a.id DESC';
+        $sql .= " ORDER BY {$safeOrder} LIMIT " . (int)$limit . " OFFSET " . (int)$offset;
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -599,26 +616,60 @@ class AuditService
     }
 
     /**
-     * Export filtered audit records to clean CSV format with spreadsheet formula injection defense.
+     * Export filtered audit records to RFC 4180 CSV format with spreadsheet formula injection defense.
      *
      * @param array<string, mixed> $filters
+     * @param string               $orderBy Strictly allowlisted SQL ORDER BY expression
+     * @param array<string, mixed> $options Optional keys: include_diffs (bool), max_rows (int), offset (int), record_audit (bool)
      */
-    public function exportCsv(array $filters = []): string
+    public function exportCsv(array $filters = [], string $orderBy = 'a.id DESC', array $options = []): string
     {
-        $logs = $this->getFiltered($filters, 2000, 0);
-
         $output = fopen('php://temp', 'r+');
         if ($output === false) {
             return '';
         }
 
-        // CSV Header
-        fputcsv($output, [
+        $this->streamCsvToResource($output, $filters, $orderBy, $options);
+
+        rewind($output);
+        $csvContent = stream_get_contents($output);
+        fclose($output);
+
+        return $csvContent !== false ? $csvContent : '';
+    }
+
+    /**
+     * Stream filtered audit records directly to an open stream resource in bounded chunks.
+     *
+     * Uses explicit RFC 4180 fputcsv() arguments (delimiter ',', enclosure '"', escape '')
+     * to stay deprecation-free on PHP 8.4/8.5 and avoid non-standard backslash escaping.
+     *
+     * @param resource             $output  Writable stream resource (e.g. php://output or php://temp)
+     * @param array<string, mixed> $filters
+     * @param string               $orderBy Strictly allowlisted SQL ORDER BY expression
+     * @param array<string, mixed> $options Optional keys: include_diffs (bool), max_rows (int), offset (int), record_audit (bool)
+     * @return array{exported: int, total_matching: int, truncated: bool}
+     */
+    public function streamCsvToResource(
+        $output,
+        array $filters = [],
+        string $orderBy = 'a.id DESC',
+        array $options = []
+    ): array {
+        $includeDiffs = !empty($options['include_diffs']);
+        $maxRows = max(1, min(self::CSV_MAX_ROWS, (int)($options['max_rows'] ?? self::CSV_MAX_ROWS)));
+        $startOffset = max(0, (int)($options['offset'] ?? 0));
+        $recordAudit = !array_key_exists('record_audit', $options) || !empty($options['record_audit']);
+        $tzLabel = date_default_timezone_get() ?: 'UTC';
+
+        $headers = [
             'Log ID',
             'Event ID',
-            'Timestamp (UTC)',
+            "Timestamp ({$tzLabel})",
             'Actor Name',
             'Username',
+            'Actor Email',
+            'Employee No',
             'Actor Role',
             'Category',
             'Action',
@@ -627,46 +678,121 @@ class AuditService
             'Resource ID',
             'Description',
             'IP Address',
+            'User Agent',
             'Request ID',
-        ]);
+        ];
+        if ($includeDiffs) {
+            $headers[] = 'Old Values (JSON)';
+            $headers[] = 'New Values (JSON)';
+        }
 
-        foreach ($logs as $log) {
-            $fullName = trim(($log['first_name'] ?? '') . ' ' . ($log['last_name'] ?? ''));
-            if ($fullName === '') {
-                $fullName = $log['username'] ?? 'System';
+        fputcsv($output, $headers, ',', '"', '');
+
+        $totalMatching = $this->countFiltered($filters);
+        $exported = 0;
+        $cursorOffset = $startOffset;
+
+        while ($exported < $maxRows) {
+            $batchSize = min(self::CSV_CHUNK_SIZE, $maxRows - $exported);
+            $batch = $this->getFiltered($filters, $batchSize, $cursorOffset, $orderBy);
+            if (empty($batch)) {
+                break;
             }
 
-            fputcsv($output, [
-                $this->sanitizeCsvField((string)$log['id']),
-                $this->sanitizeCsvField((string)($log['event_id'] ?? '')),
-                $this->sanitizeCsvField((string)$log['created_at']),
-                $this->sanitizeCsvField($fullName),
-                $this->sanitizeCsvField((string)($log['username'] ?? 'System')),
-                $this->sanitizeCsvField((string)($log['actor_role'] ?? $log['user_current_role'] ?? '')),
-                $this->sanitizeCsvField((string)($log['category'] ?? 'general')),
-                $this->sanitizeCsvField((string)$log['action']),
-                $this->sanitizeCsvField((string)($log['status'] ?? 'SUCCESS')),
-                $this->sanitizeCsvField((string)($log['entity_type'] ?? '')),
-                $this->sanitizeCsvField((string)($log['entity_id'] ?? '')),
-                $this->sanitizeCsvField((string)$log['description']),
-                $this->sanitizeCsvField((string)($log['ip_address'] ?? '')),
-                $this->sanitizeCsvField((string)($log['request_id'] ?? '')),
+            foreach ($batch as $log) {
+                $fullName = trim((string)($log['first_name'] ?? '') . ' ' . (string)($log['last_name'] ?? ''));
+                if ($fullName === '') {
+                    $fullName = (string)($log['username'] ?? 'System');
+                }
+
+                $row = [
+                    self::sanitizeCsvField((string)($log['id'] ?? '')),
+                    self::sanitizeCsvField((string)($log['event_id'] ?? '')),
+                    self::sanitizeCsvField((string)($log['created_at'] ?? '')),
+                    self::sanitizeCsvField($fullName),
+                    self::sanitizeCsvField((string)($log['username'] ?? 'System')),
+                    self::sanitizeCsvField((string)($log['user_email'] ?? '')),
+                    self::sanitizeCsvField((string)($log['employee_no'] ?? '')),
+                    self::sanitizeCsvField((string)($log['actor_role'] ?? $log['user_current_role'] ?? 'system')),
+                    self::sanitizeCsvField((string)($log['category'] ?? 'general')),
+                    self::sanitizeCsvField((string)($log['action'] ?? '')),
+                    self::sanitizeCsvField((string)($log['status'] ?? 'SUCCESS')),
+                    self::sanitizeCsvField((string)($log['entity_type'] ?? '')),
+                    self::sanitizeCsvField((string)($log['entity_id'] ?? '')),
+                    self::sanitizeCsvField((string)($log['description'] ?? '')),
+                    self::sanitizeCsvField((string)($log['ip_address'] ?? '')),
+                    self::sanitizeCsvField((string)($log['user_agent'] ?? '')),
+                    self::sanitizeCsvField((string)($log['request_id'] ?? '')),
+                ];
+
+                if ($includeDiffs) {
+                    $row[] = self::sanitizeCsvField($this->formatAuditDiffForCsv($log['old_values'] ?? null));
+                    $row[] = self::sanitizeCsvField($this->formatAuditDiffForCsv($log['new_values'] ?? null));
+                }
+
+                fputcsv($output, $row, ',', '"', '');
+                $exported++;
+            }
+
+            $cursorOffset += count($batch);
+            if (count($batch) < $batchSize) {
+                break;
+            }
+        }
+
+        $truncated = ($startOffset + $exported) < $totalMatching;
+
+        if ($recordAudit) {
+            $filterSummary = array_keys(array_filter(
+                $filters,
+                static fn($v): bool => $v !== null && $v !== ''
+            ));
+            $this->record([
+                'action'      => 'AUDIT_EXPORTED',
+                'category'    => self::CATEGORY_REPORTS,
+                'description' => sprintf(
+                    'Exported %d of %d matching audit record(s) to CSV%s%s',
+                    $exported,
+                    $totalMatching,
+                    $includeDiffs ? ' (with change diffs)' : '',
+                    $truncated ? ' [capped]' : ''
+                ),
+                'entity_type' => 'AuditExport',
+                'new_values'  => [
+                    'exported_rows'  => $exported,
+                    'total_matching' => $totalMatching,
+                    'truncated'      => $truncated,
+                    'include_diffs'  => $includeDiffs,
+                    'active_filters' => $filterSummary,
+                ],
+                'status'      => self::STATUS_SUCCESS,
             ]);
         }
 
-        rewind($output);
-        $csvContent = stream_get_contents($output);
-        fclose($output);
+        return [
+            'exported'       => $exported,
+            'total_matching' => $totalMatching,
+            'truncated'      => $truncated,
+        ];
+    }
 
-        // Record audit event for the export operation itself
-        $this->record([
-            'action'      => 'AUDIT_EXPORTED',
-            'category'    => self::CATEGORY_REPORTS,
-            'description' => 'Exported ' . count($logs) . ' audit records to CSV',
-            'status'      => self::STATUS_SUCCESS,
-        ]);
+    /**
+     * Re-redact and compact JSON diff payloads before CSV export.
+     */
+    private function formatAuditDiffForCsv(mixed $raw): string
+    {
+        if ($raw === null || $raw === '') {
+            return '';
+        }
 
-        return $csvContent !== false ? $csvContent : '';
+        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (is_array($decoded)) {
+            $safe = self::redact($decoded);
+            $encoded = json_encode($safe, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            return $encoded !== false ? $encoded : '';
+        }
+
+        return is_scalar($raw) ? (string)$raw : '';
     }
 
     /**

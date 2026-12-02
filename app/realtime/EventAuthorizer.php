@@ -15,6 +15,8 @@ final class EventAuthorizer
     public const LEAVE_CREATED         = 'leave_request.created';
     public const LEAVE_APPROVED        = 'leave_request.approved';
     public const LEAVE_REJECTED        = 'leave_request.rejected';
+    public const LEAVE_REMINDER        = 'leave_request.reminder';
+    public const REPORT_READY          = 'report.ready';
     public const PROFILE_UPDATED       = 'employee.profile_updated';
     public const CORRECTION_REQUESTED  = 'profile_correction.requested';
     public const CORRECTION_APPROVED   = 'profile_correction.approved';
@@ -68,7 +70,8 @@ final class EventAuthorizer
         // 3. Event-specific rules
         return match ($row['event_type'] ?? null) {
             // HR review queue events are for HR and Admin users
-            self::LEAVE_CREATED => $recipient->isHr() || $recipient->isAdmin(),
+            self::LEAVE_CREATED, self::LEAVE_REMINDER => $recipient->isHr() || $recipient->isAdmin(),
+            self::REPORT_READY => $recipient->isHr() || $recipient->isAdmin(),
             // Decisions are only for the employee who owns the leave request
             self::LEAVE_APPROVED, self::LEAVE_REJECTED => (int)($row['owner_matches'] ?? 0) === 1,
             // Profile updates are delivered to the recipient employee

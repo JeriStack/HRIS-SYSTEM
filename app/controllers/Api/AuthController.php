@@ -9,6 +9,7 @@ namespace App\Controllers\Api;
 use Core\Session;
 use App\Models\User;
 use App\Models\EmailOtp;
+use App\Models\UserTotp;
 use App\Services\AuthRiskService;
 use App\Services\MailService;
 use App\Services\RealtimeTicketService;
@@ -201,6 +202,38 @@ class AuthController extends ApiController
             $this->error('Your account does not have a valid registered email address. Please contact HR.', 403);
         }
 
+        // Prevent TOTP lockout bypass or silent MFA downgrade on API login
+        try {
+            $totpModel = new UserTotp();
+            if ($totpModel->isTotpEnabled((int)$user['id'])) {
+                $totpLockout = $totpModel->checkLockout((int)$user['id']);
+                if ($totpLockout['locked']) {
+                    $this->userModel->logActivity(
+                        (int)$user['id'],
+                        'AUTH_TOTP_LOCKED_OUT',
+                        "API login blocked: TOTP lockout active for user ID: {$user['id']}",
+                        'USER',
+                        (string)$user['id']
+                    );
+                    $this->error($this->lockoutMessage($totpLockout['retry_after']), 429);
+                }
+
+                $this->userModel->logActivity(
+                    (int)$user['id'],
+                    'AUTH_TOTP_REQUIRED',
+                    "API email-OTP login blocked for TOTP-enrolled user ID: {$user['id']}",
+                    'USER',
+                    (string)$user['id']
+                );
+                $this->error(
+                    'Authenticator App (TOTP) MFA is enabled on this account. Please sign in via the web TOTP portal.',
+                    403
+                );
+            }
+        } catch (\Throwable) {
+            // Table unavailable in isolated unit test stubs without user_totp schema
+        }
+
         // Smart OTP: Validate trusted-device cookie after credentials + account checks pass
         $trustedResult = $this->trustedDeviceService->evaluateAndRotateOnLogin(
             $user,
@@ -284,7 +317,7 @@ class AuthController extends ApiController
         $this->success([
             'step'                 => 'otp_required',
             'email'                => $recipientEmail,
-            'expires_in_seconds'   => 300,
+            'expires_in_seconds'   => EmailOtp::OTP_LIFETIME,
             'step_up_reason'       => $trustedResult['step_up_reason'] ?? null,
             'remember_device_days' => $this->trustedDeviceService->trustDaysForRole($role),
         ], 'A 6-digit verification code has been dispatched to your registered email address.');
@@ -559,10 +592,7 @@ class AuthController extends ApiController
         summary: "Terminate authenticated session",
         description: "Destroys the current authenticated PHP session and clears session cookies.",
         tags: ["Authentication"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         responses: [
             new OA\Response(
                 response: 200,

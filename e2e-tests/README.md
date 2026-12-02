@@ -35,7 +35,11 @@ e2e-tests/
 │   ├── test_employee_management.py # Directory table, search filtering, registration
 │   ├── test_department_position.py # Organizational departments, creation validations
 │   ├── test_leave_workflow.py  # Leave application form, business days, HR review queue
-│   └── test_rbac.py            # RBAC route guards for unauthenticated visitors
+│   ├── test_rbac.py            # RBAC route guards for unauthenticated visitors
+│   ├── test_announcements_module.py # HR announcements management & employee feed
+│   ├── test_public_auth_support_and_recovery.py # Public help hub & password recovery
+│   ├── test_smart_otp_trusted_devices.py # Smart OTP & trusted device management
+│   └── test_support_module.py  # Employee support, confidential complaints & HR inbox
 │
 ├── utils/
 │   ├── __init__.py

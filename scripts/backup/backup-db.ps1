@@ -58,9 +58,11 @@ $shaFile = "$gzFile.sha256"
 try {
     Write-Log "Executing mysqldump on $dbName inside container $dbContainer..."
     
-    # Execute mysqldump
-    $dumpCmd = "docker exec $dbContainer mysqldump --single-transaction --quick --routines --triggers -u root -p$rootPass $dbName"
-    Invoke-Expression $dumpCmd | Out-File -FilePath $sqlFile -Encoding utf8
+    # Execute mysqldump safely without Invoke-Expression or CLI password exposure
+    & docker exec -e "MYSQL_PWD=$rootPass" $dbContainer mysqldump --single-transaction --quick --routines --triggers -u root $dbName | Out-File -FilePath $sqlFile -Encoding utf8
+    if ($LASTEXITCODE -ne 0) {
+        throw "mysqldump exited with status $LASTEXITCODE."
+    }
 
     if (-not (Test-Path $sqlFile) -or (Get-Item $sqlFile).Length -eq 0) {
         throw "Dump failed or generated 0-byte file."

@@ -8,6 +8,7 @@ namespace App\Controllers;
 
 use App\Models\Notification;
 use Core\Controller;
+use Core\ServerDataTable;
 use Core\Session;
 
 class NotificationController extends Controller
@@ -15,6 +16,8 @@ class NotificationController extends Controller
     private const ALLOWED_REDIRECTS = [
         '/notifications',
         '/employee/dashboard',
+        '/hr/dashboard',
+        '/admin/dashboard',
     ];
 
     private Notification $notificationModel;
@@ -43,21 +46,42 @@ class NotificationController extends Controller
     public function index(): void
     {
         $user = currentUser();
-        $notifications = $this->notificationModel->getByUser((int)$user['id'], 50);
-        $unreadCount = $this->notificationModel->getUnreadCount((int)$user['id']);
+        $userId = (int)$user['id'];
+        $rawState = strtolower(trim((string)($_GET['state'] ?? 'all')));
+        $activeState = in_array($rawState, ['all', 'unread', 'read'], true) ? $rawState : 'all';
+        $readFilter = $activeState === 'all' ? null : $activeState;
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'user-notifications',
+            'base_url'         => '/notifications',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'preserve_params'  => [
+                'state' => $readFilter,
+            ],
+        ]);
+
+        $dt = $this->notificationModel->paginateByUser($userId, $readFilter, $dtState);
+        $notifications = $dt['rows'];
+        $counts = $this->notificationModel->getCountsByUser($userId);
+        $unreadCount = $counts['unread'];
 
         $role = strtolower((string)($user['role'] ?? ''));
         foreach ($notifications as &$notification) {
             $notification['link'] = \App\Realtime\NotificationPayload::linkFor(
                 $notification['event_type'] ?? null,
                 (int)($notification['entity_id'] ?? 0),
-                $role
+                $role,
+                !empty($notification['hr_support_ref']) ? (string)$notification['hr_support_ref'] : null
             );
         }
         unset($notification);
+        $dt['rows'] = $notifications;
 
         $this->view('notifications.index', [
             'notifications' => $notifications,
+            'dt'            => $dt,
+            'notifCounts'   => $counts,
+            'activeState'   => $activeState,
             'unreadCount'   => $unreadCount,
             'currentUser'   => $user,
             'pageTitle'     => 'Notifications & Alerts'

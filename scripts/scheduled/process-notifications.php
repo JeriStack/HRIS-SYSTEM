@@ -27,6 +27,7 @@ try {
     $dispatcher = EventBootstrap::createConfiguredDispatcher();
 
     $workerId = 'scheduler:' . getmypid();
+    $outboxRepo->recoverAbandonedClaims(300);
     $events = $outboxRepo->claimPending(25, $workerId);
 
     $processed = 0;

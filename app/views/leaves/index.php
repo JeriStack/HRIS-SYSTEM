@@ -3,6 +3,8 @@
  * Leave Requests Review Queue View (HR Access)
  * Employee HRIS & Leave Management System - Phase 8
  */
+use Core\ServerDataTable;
+$dt = $dt ?? [];
 ?>
 <div class="page-header">
     <div class="page-title-group">
@@ -30,36 +32,49 @@
     </div>
 </div>
 
+<div data-server-datatable="hr-leaves">
 <!-- Filter Hub -->
 <div class="filter-bar" style="display: flex; flex-direction: column; gap: 0.75rem;">
     <!-- Status Tabs -->
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
         <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-            <a href="<?= url('/leaves') ?>" class="btn btn-sm <?= empty($selectedStatus) ? 'btn-primary' : 'btn-secondary' ?>">
+            <a href="<?= e(ServerDataTable::buildUrl($dt, ['status' => null, 'page' => 1])) ?>" data-dt-link class="btn btn-sm <?= empty($selectedStatus) ? 'btn-primary' : 'btn-secondary' ?>">
                 All Requests
             </a>
-            <a href="<?= url('/leaves') ?>?status=Pending" class="btn btn-sm <?= $selectedStatus === 'Pending' ? 'btn-primary' : 'btn-secondary' ?>">
+            <a href="<?= e(ServerDataTable::buildUrl($dt, ['status' => 'Pending', 'page' => 1])) ?>" data-dt-link class="btn btn-sm <?= $selectedStatus === 'Pending' ? 'btn-primary' : 'btn-secondary' ?>">
                 <?= icon('clock', 14) ?> Pending
             </a>
-            <a href="<?= url('/leaves') ?>?status=Approved" class="btn btn-sm <?= $selectedStatus === 'Approved' ? 'btn-primary' : 'btn-secondary' ?>">
+            <a href="<?= e(ServerDataTable::buildUrl($dt, ['status' => 'Approved', 'page' => 1])) ?>" data-dt-link class="btn btn-sm <?= $selectedStatus === 'Approved' ? 'btn-primary' : 'btn-secondary' ?>">
                 ✓ Approved
             </a>
-            <a href="<?= url('/leaves') ?>?status=Rejected" class="btn btn-sm <?= $selectedStatus === 'Rejected' ? 'btn-primary' : 'btn-secondary' ?>">
+            <a href="<?= e(ServerDataTable::buildUrl($dt, ['status' => 'Rejected', 'page' => 1])) ?>" data-dt-link class="btn btn-sm <?= $selectedStatus === 'Rejected' ? 'btn-primary' : 'btn-secondary' ?>">
                 ✕ Rejected
             </a>
-            <a href="<?= url('/leaves') ?>?status=Cancelled" class="btn btn-sm <?= $selectedStatus === 'Cancelled' ? 'btn-primary' : 'btn-secondary' ?>">
+            <a href="<?= e(ServerDataTable::buildUrl($dt, ['status' => 'Cancelled', 'page' => 1])) ?>" data-dt-link class="btn btn-sm <?= $selectedStatus === 'Cancelled' ? 'btn-primary' : 'btn-secondary' ?>">
                 ⊘ Cancelled
             </a>
         </div>
     </div>
 
-    <!-- Department & Date Filtering Form -->
-    <form method="GET" action="<?= url('/leaves') ?>" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; background-color: var(--color-bg-muted); padding: 0.75rem 1rem; border-radius: var(--radius-md); border: 1px solid var(--color-border);">
+    <!-- Search, Department & Date Filtering Form -->
+    <form method="GET" action="<?= url('/leaves') ?>" data-dt-form style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; background-color: var(--color-bg-muted); padding: 0.75rem 1rem; border-radius: var(--radius-md); border: 1px solid var(--color-border);">
         <?php if (!empty($selectedStatus)): ?>
             <input type="hidden" name="status" value="<?= e($selectedStatus) ?>">
         <?php endif; ?>
+        <?php if (!empty($dt['sort'])): ?>
+            <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+            <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+        <?php endif; ?>
+        <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+            <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+        <?php endif; ?>
 
-        <div style="flex: 1; min-width: 180px;">
+        <div style="flex: 1.4; min-width: 200px;">
+            <label for="leaveQueueSearch" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">Search</label>
+            <input type="search" name="q" id="leaveQueueSearch" value="<?= e((string)($dt['search'] ?? '')) ?>" data-dt-search placeholder="Employee, ID, leave type, or reason..." class="form-control" style="padding: 4px 8px; font-size: 0.8125rem;">
+        </div>
+
+        <div style="flex: 1; min-width: 170px;">
             <label for="deptSelect" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">Department</label>
             <select name="dept_id" id="deptSelect" class="form-select" style="padding: 4px 8px; font-size: 0.8125rem;">
                 <option value="">All Departments</option>
@@ -71,19 +86,19 @@
             </select>
         </div>
 
-        <div style="flex: 1; min-width: 140px;">
+        <div style="flex: 1; min-width: 135px;">
             <label for="startDateFilter" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">From Date</label>
             <input type="date" name="start_date" id="startDateFilter" value="<?= e($startDate ?? '') ?>" class="form-control" style="padding: 4px 8px; font-size: 0.8125rem;">
         </div>
 
-        <div style="flex: 1; min-width: 140px;">
+        <div style="flex: 1; min-width: 135px;">
             <label for="endDateFilter" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); margin-bottom: 0.25rem;">To Date</label>
             <input type="date" name="end_date" id="endDateFilter" value="<?= e($endDate ?? '') ?>" class="form-control" style="padding: 4px 8px; font-size: 0.8125rem;">
         </div>
 
         <div style="display: flex; gap: 0.35rem;">
             <button type="submit" class="btn btn-primary btn-sm" style="padding: 5px 12px;">Filter</button>
-            <a href="<?= url('/leaves') ?><?= !empty($selectedStatus) ? '?status=' . e($selectedStatus) : '' ?>" class="btn btn-secondary btn-sm" style="padding: 5px 12px;">Reset</a>
+            <a href="<?= url('/leaves') ?><?= !empty($selectedStatus) ? '?status=' . e($selectedStatus) : '' ?>" data-dt-link class="btn btn-secondary btn-sm" style="padding: 5px 12px;">Reset</a>
         </div>
     </form>
 </div>
@@ -91,8 +106,9 @@
 <!-- Leave Requests Table Card -->
 <div class="card">
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <?php $totalMatching = (int)($dt['total'] ?? count($requests)); ?>
         <h2 class="card-title">
-            <span>📋</span> Applications Queue (<?= count($requests) ?> Record<?= count($requests) === 1 ? '' : 's' ?>)
+            <span>📋</span> Applications Queue (<?= $totalMatching ?> Record<?= $totalMatching === 1 ? '' : 's' ?>)
         </h2>
         <?php if (isset($queueDepth) && $queueDepth > 0): ?>
             <span class="badge badge-info" style="font-size: 0.75rem; padding: 0.35rem 0.65rem;">
@@ -104,14 +120,14 @@
         <table class="table table-hover" aria-label="Leave Applications Review Table">
             <thead>
                 <tr>
-                    <th>Ref #</th>
-                    <th>Requester Employee</th>
-                    <th>Department</th>
-                    <th>Leave Classification</th>
-                    <th>Schedule Range</th>
-                    <th>Duration</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'id') ?>"><?= ServerDataTable::sortHeader($dt, 'id', 'Ref #') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'employee') ?>"><?= ServerDataTable::sortHeader($dt, 'employee', 'Requester Employee') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'department') ?>"><?= ServerDataTable::sortHeader($dt, 'department', 'Department') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'leave_type') ?>"><?= ServerDataTable::sortHeader($dt, 'leave_type', 'Leave Classification') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'start_date') ?>"><?= ServerDataTable::sortHeader($dt, 'start_date', 'Schedule Range') ?></th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'number_of_days') ?>"><?= ServerDataTable::sortHeader($dt, 'number_of_days', 'Duration') ?></th>
                     <th>Reason / Justification</th>
-                    <th>Status</th>
+                    <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'status') ?>"><?= ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
                     <th class="text-right">Decision Actions</th>
                 </tr>
             </thead>
@@ -221,7 +237,9 @@
                                                 <span>✓</span> Approve
                                             </button>
                                         </form>
+                                    <?php endif; ?>
 
+                                    <?php if ($status === 'Pending' && can('leave.reject')): ?>
                                         <!-- Reject Action with Prompt -->
                                         <form method="POST" action="<?= url('/leaves/' . $req['id'] . '/reject') ?>" style="display: inline;" onsubmit="return promptRejectionReason(this, <?= $req['id'] ?>);">
                                             <?= csrf_field() ?>
@@ -239,6 +257,8 @@
             </tbody>
         </table>
     </div>
+    <?php $dtLabel = 'leave requests'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
+</div>
 </div>
 
 <script>

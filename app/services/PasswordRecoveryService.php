@@ -99,7 +99,7 @@ class PasswordRecoveryService
             ];
         }
 
-        $clientIp = $ipAddress !== null && trim($ipAddress) !== '' ? trim($ipAddress) : client_ip();
+        $clientIp = $ipAddress !== null && trim($ipAddress) !== '' ? trim($ipAddress) : (client_ip() ?? '');
         $emailKey = login_identifier_key($normalizedEmail);
         $masked = mask_email($normalizedEmail);
 
@@ -445,14 +445,24 @@ class PasswordRecoveryService
 
     private function resolvePepper(): string
     {
+        $appEnv = strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production')));
+        $isProduction = !in_array($appEnv, ['development', 'local', 'testing'], true);
+
         foreach (['PASSWORD_RESET_PEPPER', 'TRUSTED_DEVICE_PEPPER', 'OTP_PEPPER_SECRET', 'APP_KEY'] as $key) {
             $val = getenv($key);
             if ($val === false || trim($val) === '') {
                 $val = $_ENV[$key] ?? '';
             }
-            if (is_string($val) && trim($val) !== '') {
-                return trim($val);
+            if (is_string($val)) {
+                $trimmed = trim($val);
+                if ($trimmed !== '' && (!$isProduction || strlen($trimmed) >= 16)) {
+                    return $trimmed;
+                }
             }
+        }
+
+        if ($isProduction) {
+            throw new \RuntimeException('Missing required PASSWORD_RESET_PEPPER / OTP_PEPPER_SECRET in production.');
         }
 
         return 'nexora-hr-password-reset-local-fallback';

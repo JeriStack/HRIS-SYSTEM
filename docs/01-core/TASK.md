@@ -82,7 +82,7 @@
 - [x] Propose documentation architecture and receive user approval ("Approved all").
 - [x] Create 6 authoritative root-level documents (`PRD.md`, `ARCHITECTURE.md`, `RULES.md`, `DESIGN.md`, `TASK.md`, `MEMORY.md`).
 - [x] Author 5 priority technical documents (`docs/02-technical/security/SECURITY.md`, `database/DATABASE.md`, `testing/TESTING.md`, `api/API.md`, `decisions/DECISIONS.md`).
-- [x] Author supporting operational & reference documents (`docs/03-operations/deployment/DEPLOYMENT.md`, `troubleshooting/TROUBLESHOOTING.md`, `docs/05-reference/glossary/GLOSSARY.md`).
+- [x] Author supporting operational & reference documents (`docs/03-operations/deployment/deployment-guide.md`, `docs/03-operations/troubleshooting.md`, `docs/05-reference/glossary.md`).
 - [x] Update root `README.md` and `docs/README.md` as unified documentation portals.
 - [x] Validate all internal Markdown links (0 broken links across 147 markdown files).
 - [x] Modernize GitHub Actions workflows to Node 24 runtime (`checkout@v5`, `setup-terraform@v4`, `setup-python@v6`, `upload-artifact@v6`, `download-artifact@v7`).
@@ -151,22 +151,14 @@
 
 | Item ID | Description | Impact | Priority | Status |
 |---|---|---|---|---|
-| **TECH-001** | Legacy PHPCS baseline has 236 pre-existing errors in older scaffolding. | Non-blocking (0 new violations enforced). | Low | `ACCEPTED_DEBT` |
-| **TECH-002** | 3 tests in PHPUnit are conditionally skipped when external SMTP or display is absent. | Non-blocking (592 passing). | Low | `MONITORED` |
-| **TECH-003** | Docker Compose on Windows sandbox requires user approval for named pipe access. | Operational tooling only. | Medium | `RESOLVED_WORKAROUND` |
+| **TECH-001** | Legacy PHPCS baseline has 230 pre-existing errors in older scaffolding (259 ceiling). | Non-blocking (0 new violations enforced). | Low | `ACCEPTED_DEBT` |
+| **TECH-002** | DB-backed PHPUnit tests skip safely when MySQL socket is unavailable in sandboxed CLI. | Full suite runs in CI with live MySQL 8.0 service. | Low | `MONITORED` |
+| **TECH-003** | Docker Compose on Windows sandbox requires elevated execution for named pipe access. | Operational tooling only. | Medium | `RESOLVED_WORKAROUND` |
 
 ---
 
-## 4. Immediate Actionable Tasks
+## 4. Next Planned Milestones
 
-1. **Complete Authoritative Documentation Generation:**
-   * Create `MEMORY.md` (compact AI context primer).
-   * Create `docs/security/SECURITY.md`, `docs/database/DATABASE.md`, `docs/testing/TESTING.md`, `docs/api/API.md`, `docs/decisions/DECISIONS.md`.
-   * Create `docs/deployment/DEPLOYMENT.md`, `docs/troubleshooting/TROUBLESHOOTING.md`, `docs/glossary/GLOSSARY.md`.
-   * Update `README.md` and `docs/README.md`.
-2. **Run Post-Consolidation Validation:**
-   * Verify all Markdown links and anchor tags.
-   * Run `git status` to ensure **no PHP/JS/CSS/SQL/Docker/ENV files were modified**.
-   * Run `php bin/check-phpcs-baseline.php` to ensure 0 new code sniffer violations.
-   * Run `./vendor/bin/phpunit` to confirm 100% test suite health.
+1. **Production VPS Deployment (Phase 12):** Provision Ubuntu 24.04 VPS per `docs/03-operations/devops/vps-provisioning.md`, enable Certbot TLS, configure production SMTP, and run `scripts/deploy/smoke-test.sh`.
+2. **Continuous Documentation & Baseline Hygiene:** Keep `docs/README.md`, `docs/api/openapi.yaml` (`composer swagger:generate`), and `phpcs-baseline.json` synchronized on feature PRs.
 

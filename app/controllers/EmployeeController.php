@@ -22,6 +22,7 @@ use App\Services\StepUpAuthService;
 use Core\AuditService;
 use Core\Controller;
 use Core\Database;
+use Core\ServerDataTable;
 use Core\Session;
 use PDO;
 
@@ -68,50 +69,98 @@ class EmployeeController extends Controller
         $searchField   = isset($_GET['search_field']) ? trim((string)$_GET['search_field']) : 'last_name';
         $dsaSearchMeta = null;
 
-        // If custom DSA search is chosen and a query is supplied:
-        if ($search !== null && $search !== '' && $searchAlgo !== '') {
-            if (
-                \App\Services\EmployeeDirectoryService::isValidSearchAlgorithm($searchAlgo)
-                && \App\Services\EmployeeDirectoryService::isValidSearchField($searchField)
-            ) {
-                // Fetch authorized rows filtered by status/department, bypassing SQL text filtering
-                $employees = $this->employeeModel->getAll(null, $status, $deptId);
-                $searchResult = $directory->search($employees, $searchField, $search, $searchAlgo);
-                $employees = $searchResult['employees'];
-                $dsaSearchMeta = $searchResult['meta'];
+        $sortField   = isset($_GET['sort']) ? trim((string)$_GET['sort']) : '';
+        $sortDir     = isset($_GET['dir']) ? trim((string)$_GET['dir']) : 'asc';
+        $hasAlgoParam = isset($_GET['algo']) && trim((string)$_GET['algo']) !== '';
+        $sortAlgo    = $hasAlgoParam ? trim((string)$_GET['algo']) : 'quick';
+        $dsaMeta     = null;
+
+        $dtAllowedSqlSorts = [
+            'employee_no'       => 'e.employee_no',
+            'first_name'        => 'e.first_name',
+            'last_name'         => 'e.last_name',
+            'email'             => 'e.email',
+            'department'        => 'd.department_name',
+            'position'          => 'p.position_name',
+            'employment_status' => 'e.employment_status',
+            'date_hired'        => 'e.date_hired',
+        ];
+
+        $preserveParams = [
+            'status' => $status,
+            'dept'   => $deptId,
+        ];
+        if ($searchAlgo !== '') {
+            $preserveParams['search_algo'] = $searchAlgo;
+            $preserveParams['search_field'] = $searchField;
+        }
+        if ($hasAlgoParam) {
+            $preserveParams['algo'] = $sortAlgo;
+        }
+
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-employees',
+            'base_url'         => '/hr/employees',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'allowed_sorts'    => $dtAllowedSqlSorts,
+            'preserve_params'  => $preserveParams,
+        ]);
+
+        // Use in-memory DSA path when explicit DSA search or sort algorithm is requested;
+        // otherwise offload search, sorting, and pagination directly to MySQL.
+        $useDsaPath = ($search !== null && $search !== '' && $searchAlgo !== '')
+            || ($sortField !== '' && $hasAlgoParam);
+
+        if ($useDsaPath) {
+            if ($search !== null && $search !== '' && $searchAlgo !== '') {
+                if (
+                    \App\Services\EmployeeDirectoryService::isValidSearchAlgorithm($searchAlgo)
+                    && \App\Services\EmployeeDirectoryService::isValidSearchField($searchField)
+                ) {
+                    $employees = $this->employeeModel->getAll(null, $status, $deptId);
+                    $searchResult = $directory->search($employees, $searchField, $search, $searchAlgo);
+                    $employees = $searchResult['employees'];
+                    $dsaSearchMeta = $searchResult['meta'];
+                } else {
+                    Session::flash('error', 'Invalid search option. Showing default search results.');
+                    $employees = $this->employeeModel->getAll($search, $status, $deptId);
+                    $searchAlgo = '';
+                }
             } else {
-                Session::flash('error', 'Invalid search option. Showing default search results.');
                 $employees = $this->employeeModel->getAll($search, $status, $deptId);
-                $searchAlgo = '';
             }
+
+            if ($sortField !== '') {
+                if (
+                    \App\Services\EmployeeDirectoryService::isValidSortField($sortField)
+                    && \App\Services\EmployeeDirectoryService::isValidSortAlgorithm($sortAlgo)
+                    && in_array(strtolower($sortDir), ['asc', 'desc'], true)
+                ) {
+                    $result = $directory->sort($employees, $sortField, $sortDir, $sortAlgo);
+                    $employees = $result['employees'];
+                    $dsaMeta = $result['meta'];
+                } else {
+                    Session::flash('error', 'Invalid sort option. Showing the default ordering.');
+                    $sortField = '';
+                }
+            }
+
+            $dt = ServerDataTable::paginateArray($employees, array_merge($dtState, ['sort' => '', 'search' => '']));
+            $dt['sort'] = $dtState['sort'];
+            $dt['dir'] = $dtState['dir'];
+            $dt['search'] = $dtState['search'];
+            $employees = $dt['rows'];
         } else {
-            // Default SQL search
-            $employees = $this->employeeModel->getAll($search, $status, $deptId);
+            if ($sortField !== '' && !array_key_exists($sortField, $dtAllowedSqlSorts)) {
+                Session::flash('error', 'Invalid sort option. Showing the default ordering.');
+                $sortField = '';
+            }
+            $dt = $this->employeeModel->paginate($search, $status, $deptId, $dtState);
+            $employees = $dt['rows'];
         }
 
         $departments = $this->departmentModel->getAll();
         $counts = $this->employeeModel->getCounts();
-
-        // Phase 10: optional custom DSA sorting over the authorized dataset.
-        $sortField = isset($_GET['sort']) ? trim((string)$_GET['sort']) : '';
-        $sortDir   = isset($_GET['dir']) ? trim((string)$_GET['dir']) : 'asc';
-        $sortAlgo  = isset($_GET['algo']) ? trim((string)$_GET['algo']) : 'quick';
-        $dsaMeta   = null;
-
-        if ($sortField !== '') {
-            if (
-                \App\Services\EmployeeDirectoryService::isValidSortField($sortField)
-                && \App\Services\EmployeeDirectoryService::isValidSortAlgorithm($sortAlgo)
-                && in_array(strtolower($sortDir), ['asc', 'desc'], true)
-            ) {
-                $result = $directory->sort($employees, $sortField, $sortDir, $sortAlgo);
-                $employees = $result['employees'];
-                $dsaMeta = $result['meta'];
-            } else {
-                Session::flash('error', 'Invalid sort option. Showing the default ordering.');
-                $sortField = '';
-            }
-        }
 
         $canManageHrRecords = can('employees.update');
         if (!$canManageHrRecords) {
@@ -128,24 +177,25 @@ class EmployeeController extends Controller
         $this->view('employees.index', [
             'pageTitle'          => 'Employees Directory',
             'employees'          => $employees,
+            'dt'                 => $dt,
             'canManageHrRecords' => $canManageHrRecords,
-            'departments'      => $departments,
-            'counts'           => $counts,
-            'searchQuery'      => $search,
-            'selectedStatus'   => $status,
-            'selectedDept'     => $deptId,
-            'searchAlgo'       => $searchAlgo,
-            'searchField'      => $searchField,
-            'searchFields'     => \App\Services\EmployeeDirectoryService::searchFields(),
-            'searchAlgorithms' => \App\Services\EmployeeDirectoryService::searchAlgorithmChoices(),
-            'dsaSearchMeta'    => $dsaSearchMeta,
-            'sortField'        => $sortField,
-            'sortDir'          => strtolower($sortDir) === 'desc' ? 'desc' : 'asc',
-            'sortAlgo'         => $sortAlgo,
-            'sortFields'       => \App\Services\EmployeeDirectoryService::sortFields(),
-            'sortAlgorithms'   => \App\Services\EmployeeDirectoryService::sortAlgorithmChoices(),
-            'dsaMeta'          => $dsaMeta,
-            'stepUpRequired'   => $this->stepUpRequired(),
+            'departments'        => $departments,
+            'counts'             => $counts,
+            'searchQuery'        => $search,
+            'selectedStatus'     => $status,
+            'selectedDept'       => $deptId,
+            'searchAlgo'         => $searchAlgo,
+            'searchField'        => $searchField,
+            'searchFields'       => \App\Services\EmployeeDirectoryService::searchFields(),
+            'searchAlgorithms'   => \App\Services\EmployeeDirectoryService::searchAlgorithmChoices(),
+            'dsaSearchMeta'      => $dsaSearchMeta,
+            'sortField'          => $dt['sort'],
+            'sortDir'            => $dt['dir'],
+            'sortAlgo'           => $sortAlgo,
+            'sortFields'         => \App\Services\EmployeeDirectoryService::sortFields(),
+            'sortAlgorithms'     => \App\Services\EmployeeDirectoryService::sortAlgorithmChoices(),
+            'dsaMeta'            => $dsaMeta,
+            'stepUpRequired'     => $this->stepUpRequired(),
         ], 'hr');
     }
 
@@ -370,10 +420,12 @@ class EmployeeController extends Controller
             return;
         }
 
-        // Deactivating through the edit form is a sensitive operation as well
+        // Deactivating or reactivating through the edit form is a sensitive operation
         $isDeactivating = ($employee['employment_status'] === 'Active' && $data['employment_status'] !== 'Active');
-        if ($isDeactivating) {
-            $stepUp = (new StepUpAuthService($this->userModel))->verify('EMPLOYEE_DEACTIVATE', $_POST[StepUpAuthService::FIELD] ?? null);
+        $isReactivating = ($employee['employment_status'] !== 'Active' && $data['employment_status'] === 'Active');
+        if ($isDeactivating || $isReactivating) {
+            $stepUpAction = $isReactivating ? 'EMPLOYEE_REACTIVATE' : 'EMPLOYEE_DEACTIVATE';
+            $stepUp = (new StepUpAuthService($this->userModel))->verify($stepUpAction, $_POST[StepUpAuthService::FIELD] ?? null);
             if (!$stepUp['ok']) {
                 Session::flash('error', $stepUp['error']);
                 Session::flash('old', array_diff_key($_POST, array_flip([StepUpAuthService::FIELD, '_csrf_token'])));
@@ -746,18 +798,42 @@ class EmployeeController extends Controller
             ? $rawStatus
             : null;
 
-        $requests = [];
+        $dtState = ServerDataTable::fromRequest($_GET, [
+            'table_id'         => 'hr-corrections',
+            'base_url'         => '/hr/correction-requests',
+            'default_per_page' => ServerDataTable::DEFAULT_PER_PAGE,
+            'default_sort'     => 'created_at',
+            'default_dir'      => 'desc',
+            'allowed_sorts'    => [
+                'employee'   => static fn (array $r): string => trim((string)($r['first_name'] ?? '') . ' ' . (string)($r['last_name'] ?? '')),
+                'field'      => 'field_label',
+                'status'     => 'status',
+                'created_at' => 'created_at',
+            ],
+            'preserve_params'  => [
+                'status' => $filterStatus,
+            ],
+        ]);
+
+        $allRequests = [];
         $pendingCount = 0;
         try {
-            $requests = $this->correctionModel->getAllForReview($filterStatus);
+            $allRequests = $this->correctionModel->getAllForReview($filterStatus);
             $pendingCount = $this->correctionModel->countPending();
         } catch (\Throwable $e) {
             error_log('[EmployeeController::correctionRequests] Query failed: ' . $e->getMessage());
         }
 
+        $dt = ServerDataTable::paginateArray(
+            $allRequests,
+            $dtState,
+            ['first_name', 'last_name', 'employee_no', 'field_label', 'field_name', 'current_display', 'requested_display', 'reason', 'status']
+        );
+
         $this->view('employees.correction_requests', [
             'pageTitle'      => 'Profile Correction Requests',
-            'requests'       => $requests,
+            'requests'       => $dt['rows'],
+            'dt'             => $dt,
             'pendingCount'   => $pendingCount,
             'selectedStatus' => $filterStatus ?? 'All',
         ], 'hr');

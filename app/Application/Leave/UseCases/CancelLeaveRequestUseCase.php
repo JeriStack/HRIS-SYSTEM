@@ -65,6 +65,7 @@ class CancelLeaveRequestUseCase
                 $model = (string)($typePolicy['entitlement_model'] ?? 'annual');
                 $ledger = $this->pdo !== null ? new LeaveLedgerService($this->pdo) : null;
                 $isConf = $request->isConfidential() || !empty($typePolicy['is_confidential']);
+                $actorUserId = $command->actorUserId ?? ($command->requestingUserId > 0 ? $command->requestingUserId : null);
 
                 if ($model === 'unpaid') {
                     if ($ledger !== null) {
@@ -80,7 +81,7 @@ class CancelLeaveRequestUseCase
                             'balance_after'     => 0,
                             'remarks'           => 'Approved unpaid leave cancelled by HR',
                             'is_confidential'   => $isConf ? 1 : 0,
-                            'actor_user_id'     => $command->requestingUserId,
+                            'actor_user_id'     => $actorUserId,
                         ]);
                     }
                 } elseif ($model === 'event_based' && $this->pdo !== null && $request->eventEntitlementId() !== null) {
@@ -115,7 +116,7 @@ class CancelLeaveRequestUseCase
                                     ? sprintf('Restored %d day(s) for cancelled confidential leave #%d', $days, (int)$request->id())
                                     : sprintf('Restored %d event leave day(s) on HR cancellation', $days),
                                 'is_confidential'      => $isConf ? 1 : 0,
-                                'actor_user_id'        => $command->requestingUserId,
+                                'actor_user_id'        => $actorUserId,
                             ]);
                         }
                     }
@@ -156,7 +157,7 @@ class CancelLeaveRequestUseCase
                                 ? sprintf('Restored %d day(s) on cancelled confidential request #%d', $days, (int)$request->id())
                                 : sprintf('Restored %d day(s) from cancelled approved leave #%d', $days, (int)$request->id()),
                             'is_confidential'   => $isConf ? 1 : 0,
-                            'actor_user_id'     => $command->requestingUserId,
+                            'actor_user_id'     => $actorUserId,
                         ]);
                     }
                 }

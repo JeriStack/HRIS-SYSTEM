@@ -42,18 +42,19 @@
 | **Workforce Administration** | `app/controllers/EmployeeController.php`, `app/controllers/DepartmentController.php`, `app/models/Employee.php` |
 | **Announcements (DDD)** | `app/Domain/Announcement/`, `app/Application/Announcement/`, `app/Infrastructure/Persistence/Announcement/`, `app/controllers/HrAnnouncementController.php`, `app/controllers/EmployeeAnnouncementController.php` |
 | **Dashboards & Profiles** | `app/controllers/DashboardController.php`, `app/views/dashboard/` |
-| **Real-time WebSockets** | `app/realtime/WebSocketServer.php`, `app/realtime/OutboxService.php`, `public/assets/js/realtime.js` |
-| **Database & Schema** | `database/schema.sql` (13 InnoDB tables), `database/migrations/`, `core/Database.php` |
+| **Real-time WebSockets** | `app/realtime/Server.php`, `app/realtime/PdoRealtimeStore.php`, `public/assets/js/realtime.js` |
+| **Database & Schema** | `database/schema.sql` (50 InnoDB tables, 17 migrations), `database/migrations/`, `core/Database.php` |
+| **Server-Side DataTables** | `core/ServerDataTable.php`, `public/assets/js/server-datatable.js`, `app/views/partials/datatable_*.php` |
 | **Layouts & Partials** | `app/views/layouts/hr.php`, `app/views/partials/navbar.php`, `app/views/partials/sidebar.php` |
-| **Design Tokens & Styles** | `public/assets/css/style.css`, `public/assets/css/components.css` |
-| **Authoritative Documentation** | `docs/01-core/` (PRD, ARCHITECTURE, RULES, DESIGN, TASK, MEMORY), `docs/02-technical/`, `docs/README.md` |
+| **Design Tokens & Styles** | `DESIGN.md` (repo root), `public/assets/css/style.css`, `public/assets/css/components.css` |
+| **Authoritative Documentation** | `docs/01-core/` (PRD, ARCHITECTURE, RULES, TASK, MEMORY, user-manual, modules/), `docs/02-technical/`, `docs/README.md` |
 
 ---
 
 ## 4. Essential CLI Commands
 
 ```bash
-# Run full automated test suite (600 passing tests)
+# Run full automated test suite (782+ passing tests)
 ./vendor/bin/phpunit
 
 # Bootstrap initial Administrator account (CLI only)

@@ -23,9 +23,9 @@
             <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">✅</div>
             <h3 style="font-size: 1.15rem; color: var(--color-text-main, #1E293B); margin-bottom: 0.5rem;">All Active Employees Are Provisioned</h3>
             <p style="margin-bottom: 1.5rem; font-size: 0.875rem;">Every currently active employee record already has an associated user portal account.</p>
-            <div style="display: flex; gap: 0.75rem; justify-content: center;">
-                <a href="<?= url('/hr/employees/create') ?>" class="btn btn-primary btn-sm">+ Add New Employee</a>
-                <a href="<?= url('/admin/users') ?>" class="btn btn-secondary btn-sm">View Accounts Directory</a>
+            <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+                <a href="<?= url('/admin/users') ?>" class="btn btn-primary btn-sm">View Accounts Directory</a>
+                <a href="<?= url('/hr/employees') ?>" class="btn btn-secondary btn-sm">View Employee Directory</a>
             </div>
         </div>
     <?php else: ?>

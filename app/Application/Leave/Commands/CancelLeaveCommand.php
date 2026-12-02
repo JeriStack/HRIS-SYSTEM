@@ -15,7 +15,8 @@ final class CancelLeaveCommand
         public readonly int $requestId,
         public readonly int $requestingUserId,
         public readonly bool $isHrOrAdmin = false,
-        public readonly ?string $reason = null
+        public readonly ?string $reason = null,
+        public readonly ?int $actorUserId = null
     ) {
     }
 }

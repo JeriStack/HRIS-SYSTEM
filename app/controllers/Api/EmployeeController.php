@@ -177,10 +177,7 @@ class EmployeeController extends ApiController
         summary: "Register new employee",
         description: "Creates a new workforce record in the enterprise registry. Enforces unique employee numbers, valid registered emails, and foreign key alignment for department and position. Restricted to HR accounts.",
         tags: ["Employee Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Employee registration data",
@@ -280,10 +277,7 @@ class EmployeeController extends ApiController
         summary: "Update existing employee record",
         description: "Updates an existing workforce profile. Enforces uniqueness excluding current record. Restricted to HR accounts.",
         tags: ["Employee Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(
                 name: "id",
@@ -405,10 +399,7 @@ class EmployeeController extends ApiController
         summary: "Deactivate employee record",
         description: "Sets employee status to 'Inactive' and deactivates any associated login user account. Historical records and leave trails are strictly preserved. Restricted to HR accounts.",
         tags: ["Employee Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(
                 name: "id",
@@ -489,7 +480,7 @@ class EmployeeController extends ApiController
         summary: "Reactivate employee record",
         description: "Restores an Inactive employee to Active and re-enables their linked login account (identity and history preserved; login still requires MFA). Restricted to HR accounts.",
         tags: ["Employee Management"],
-        security: [["cookieAuth" => []], ["csrfToken" => []]],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(name: "id", in: "path", required: true, description: "Unique employee ID", schema: new OA\Schema(type: "integer"))
         ],

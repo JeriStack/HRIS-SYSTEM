@@ -551,6 +551,8 @@ class HrSupportWorkflowService
             ['status' => 'Closed']
         );
 
+        $this->safeNotify(fn () => $this->notifications->notifyHrConfirmedClosed($updated));
+
         return $updated;
     }
 

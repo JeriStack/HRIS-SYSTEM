@@ -109,7 +109,7 @@
 - **Navigation Path:** `GET /activity-logs`
 - **Action to Perform:** Open **Audit Trail** (`/activity-logs`), filter by category (`leave`, `auth`, `rbac`), and inspect the recorded `LEAVE_FILED` and `LEAVE_APPROVED` events with their before/after JSON diffs and SHA-256 chain status.
 - **Expected Result:** Every action is logged with actor role, IP address, correlation ID, and intact cryptographic hash chain (`prev_hash` -> `event_hash`).
-- **Screenshot / Evidence:** `docs/03-operations/audits/FULL_SYSTEM_FUNCTIONAL_AUDIT.md`
+- **Screenshot / Evidence:** `docs/04-quality-assurance/functional-audit-report.md`
 - **Backup Plan:** Run `vendor/bin/phpunit tests/Feature/AuditTrailTest.php`.
 
 ### Step 12: Demonstrate Workforce & Leave Reports + Formula-Safe CSV Export
@@ -132,7 +132,7 @@
 - **Navigation Path:** `GET /dsa`
 - **Action to Perform:** Open **DSA Laboratory** (`/dsa`) and execute live demonstrations of **Binary Search vs. Linear Search**, **Merge Sort vs. Quick Sort**, **FIFO Queue**, **LIFO Stack**, **Polynomial Hash Table**, and **Binary Search Tree** traversal on HRIS workforce records.
 - **Expected Result:** Displays step-by-step execution traces (`DsaTraceService`), comparison counts, and microsecond execution durations.
-- **Screenshot / Evidence:** `docs/screenshots/dsa/chart_search_execution_time.svg`, `docs/screenshots/dsa/chart_sorting_execution_time.svg`
+- **Screenshot / Evidence:** `benchmarks/results/graphs/chart_search_execution_time.svg`, `benchmarks/results/graphs/chart_sorting_execution_time.svg`
 - **Backup Plan:** Run `vendor/bin/phpunit tests/Unit/DSA` (`100%` passing).
 
 ### Step 15: Conclude with Automated Quality Gate Execution

@@ -125,10 +125,7 @@ class PositionController extends ApiController
         summary: "Create job position",
         description: "Creates a new position classification aligned to an existing department. Enforces uniqueness within the department. Restricted to HR accounts.",
         tags: ["Position Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         requestBody: new OA\RequestBody(
             required: true,
             description: "Position creation payload",
@@ -221,10 +218,7 @@ class PositionController extends ApiController
         summary: "Update job position",
         description: "Updates position classification details and departmental assignment. Restricted to HR accounts.",
         tags: ["Position Management"],
-        security: [
-            ["cookieAuth" => []],
-            ["csrfToken" => []]
-        ],
+        security: [["cookieAuth" => [], "csrfToken" => []]],
         parameters: [
             new OA\Parameter(
                 name: "id",

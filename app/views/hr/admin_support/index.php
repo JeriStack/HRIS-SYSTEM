@@ -78,17 +78,25 @@ $reopenWindowDays = (int)($reopenWindowDays ?? 14);
     </div>
 </div>
 
-<section class="card" aria-labelledby="myHrTicketsHeading">
+<?php $dt = $dt ?? []; ?>
+<section class="card" data-server-datatable="hr-admin-support" aria-labelledby="myHrTicketsHeading">
     <div class="card-header">
         <div>
             <h2 id="myHrTicketsHeading" class="card-title">My Support Tickets</h2>
             <span class="card-subtitle">Only tickets submitted under your HR account appear in this view</span>
         </div>
-        <span class="badge badge-neutral tabular-nums"><?= count($tickets) ?> shown</span>
+        <span class="badge badge-neutral tabular-nums"><?= (int)($dt['total'] ?? count($tickets)) ?> total</span>
     </div>
 
     <search>
-        <form method="GET" action="<?= url('/hr/help') ?>" class="support-filter-bar" aria-label="Filter my HR support tickets">
+        <form method="GET" action="<?= url('/hr/help') ?>" class="support-filter-bar" data-dt-form aria-label="Filter my HR support tickets">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div class="support-filter-field">
                 <label for="hrHelpSearch">Search Reference or Subject</label>
                 <input
@@ -98,6 +106,7 @@ $reopenWindowDays = (int)($reopenWindowDays ?? 14);
                     class="form-control"
                     value="<?= e((string)($filters['search'] ?? '')) ?>"
                     placeholder="HR-SUP-... or keyword"
+                    data-dt-search
                 >
             </div>
             <div class="support-filter-field">
@@ -149,14 +158,14 @@ $reopenWindowDays = (int)($reopenWindowDays ?? 14);
             <table class="table table-hover support-responsive-table">
                 <thead>
                     <tr>
-                        <th scope="col">Reference</th>
-                        <th scope="col">Subject</th>
-                        <th scope="col">Category</th>
-                        <th scope="col">Priority</th>
-                        <th scope="col">Submitted</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ticket_ref') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ticket_ref', 'Reference') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'subject') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'subject', 'Subject') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'priority') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'priority', 'Priority') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Submitted') ?></th>
                         <th scope="col">Assigned Admin</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Last Updated</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'last_activity_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'last_activity_at', 'Last Updated') ?></th>
                         <th scope="col" class="text-right">Action</th>
                     </tr>
                 </thead>
@@ -193,4 +202,5 @@ $reopenWindowDays = (int)($reopenWindowDays ?? 14);
             </table>
         <?php endif; ?>
     </div>
+    <?php $dtLabel = 'support tickets'; require __DIR__ . '/../../partials/datatable_pagination.php'; ?>
 </section>

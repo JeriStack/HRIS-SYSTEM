@@ -25,6 +25,7 @@
     <!-- Enterprise Design System Stylesheets -->
     <link rel="stylesheet" href="<?= asset('css/style.css') ?>">
     <link rel="stylesheet" href="<?= asset('css/components.css') ?>">
+    <link rel="stylesheet" href="<?= asset('css/datatable.css') ?>">
     <link rel="stylesheet" href="<?= asset('css/skeleton.css') ?>">
     <link rel="stylesheet" href="<?= asset('css/responsive.css') ?>">
     <link rel="stylesheet" href="<?= asset('css/realtime.css') ?>">
@@ -69,6 +70,7 @@
     <script src="<?= asset('js/realtime.js') ?>"></script>
     <script src="<?= asset('js/profile.js') ?>"></script>
     <script src="<?= asset('js/skeleton.js') ?>"></script>
+    <script src="<?= asset('js/server-datatable.js') ?>"></script>
     <script src="<?= asset('js/support.js') ?>"></script>
 </body>
 </html>

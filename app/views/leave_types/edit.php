@@ -87,6 +87,7 @@ $currentClassif = (string)($type['classification'] ?? 'Company');
 
                 <div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: var(--space-4);">
                     <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-size-sm);">
+                        <input type="hidden" name="is_paid" value="0">
                         <input type="checkbox" name="is_paid" value="1" <?= !empty($type['is_paid']) ? 'checked' : '' ?>> Paid Leave
                     </label>
                     <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--font-size-sm);">
@@ -177,17 +178,19 @@ $currentClassif = (string)($type['classification'] ?? 'Company');
 </div>
 
 <!-- Version History Table -->
-<div class="card">
-    <div class="card-header"><h2 class="card-title">Policy Version History (Non-Retroactive Audit Trail)</h2></div>
+<?php $pvDt = $policyVersionsDt ?? []; ?>
+<div class="card" id="policy-versions" data-server-datatable="hr-leave-policy-versions">
+    <div class="card-header"><h2 class="card-title">Policy Version History (Non-Retroactive Audit Trail &middot; <?= (int)($pvDt['total'] ?? count($policyVersions ?? [])) ?>)</h2></div>
+    <?php $dt = $pvDt; $dtSearchPlaceholder = 'Search policy code, status, or change notes...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-wrapper">
         <table class="table table-hover">
             <thead>
                 <tr>
-                    <th>Version</th>
-                    <th>Effective Window</th>
-                    <th>Quota &amp; Unit</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($pvDt, 'version_number') ?>"><?= \Core\ServerDataTable::sortHeader($pvDt, 'version_number', 'Version') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($pvDt, 'effective_from') ?>"><?= \Core\ServerDataTable::sortHeader($pvDt, 'effective_from', 'Effective Window') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($pvDt, 'entitlement_days') ?>"><?= \Core\ServerDataTable::sortHeader($pvDt, 'entitlement_days', 'Quota & Unit') ?></th>
                     <th>Rules</th>
-                    <th>Status</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($pvDt, 'approval_status') ?>"><?= \Core\ServerDataTable::sortHeader($pvDt, 'approval_status', 'Status') ?></th>
                     <th>Notes</th>
                     <th>Action</th>
                 </tr>
@@ -234,4 +237,5 @@ $currentClassif = (string)($type['classification'] ?? 'Company');
             </tbody>
         </table>
     </div>
+    <?php $dt = $pvDt; $dtLabel = 'policy versions'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>

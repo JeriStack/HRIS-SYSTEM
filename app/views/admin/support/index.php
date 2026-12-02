@@ -94,17 +94,26 @@ $statuses = $statuses ?? [];
     </div>
 </section>
 
-<section class="card" aria-labelledby="adminSupportInboxHeading">
+<?php $dt = $dt ?? []; ?>
+<section class="card" data-server-datatable="admin-support-inbox" aria-labelledby="adminSupportInboxHeading">
     <div class="card-header">
         <div>
             <h2 id="adminSupportInboxHeading" class="card-title">HR Support Inbox</h2>
             <span class="card-subtitle">All technical, access, and operational tickets reported by HR personnel</span>
         </div>
-        <span class="badge badge-neutral tabular-nums"><?= count($tickets) ?> ticket<?= count($tickets) === 1 ? '' : 's' ?></span>
+        <?php $adminSupTotal = (int)($dt['total'] ?? count($tickets)); ?>
+        <span class="badge badge-neutral tabular-nums"><?= $adminSupTotal ?> ticket<?= $adminSupTotal === 1 ? '' : 's' ?></span>
     </div>
 
     <search>
-        <form method="GET" action="<?= url('/admin/support') ?>" class="support-filter-bar" aria-label="Search and filter HR support tickets">
+        <form method="GET" action="<?= url('/admin/support') ?>" class="support-filter-bar" data-dt-form aria-label="Search and filter HR support tickets">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div class="support-filter-field">
                 <label for="adminSupSearch">Search Reference, Subject, or Submitter</label>
                 <input
@@ -114,6 +123,7 @@ $statuses = $statuses ?? [];
                     class="form-control"
                     value="<?= e((string)($filters['search'] ?? '')) ?>"
                     placeholder="HR-SUP-..., subject, or HR username"
+                    data-dt-search
                 >
             </div>
             <div class="support-filter-field">
@@ -188,15 +198,15 @@ $statuses = $statuses ?? [];
             <table class="table table-hover support-responsive-table">
                 <thead>
                     <tr>
-                        <th scope="col">Reference</th>
-                        <th scope="col">Subject</th>
-                        <th scope="col">Submitted By</th>
-                        <th scope="col">Category</th>
-                        <th scope="col">Priority</th>
-                        <th scope="col">Submitted Date</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ticket_ref') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ticket_ref', 'Reference') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'subject') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'subject', 'Subject') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'submitter') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'submitter', 'Submitted By') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'priority') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'priority', 'Priority') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Submitted Date') ?></th>
                         <th scope="col">Assigned Admin</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Last Updated</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'last_activity_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'last_activity_at', 'Last Updated') ?></th>
                         <th scope="col" class="text-right">Action</th>
                     </tr>
                 </thead>
@@ -240,4 +250,5 @@ $statuses = $statuses ?? [];
             </table>
         <?php endif; ?>
     </div>
+    <?php $dtLabel = 'support tickets'; require __DIR__ . '/../../partials/datatable_pagination.php'; ?>
 </section>

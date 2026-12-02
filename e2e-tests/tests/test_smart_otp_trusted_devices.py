@@ -165,37 +165,7 @@ def _sign_out(driver) -> None:
 
 def _create_temp_employee_user() -> Optional[Dict[str, Any]]:
     """Create an isolated temporary active Employee account in hris_db for Smart OTP E2E tests."""
-    suffix = uuid.uuid4().hex[:8]
-    email = f"smart.otp.{suffix}@company.test"
-    username = f"smart_otp_{suffix}"
-    conn = AuthHelper.get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "SELECT password FROM users WHERE email = %s LIMIT 1",
-                (settings.EMP_EMAIL,),
-            )
-            seed_row = cursor.fetchone()
-            if not seed_row:
-                return None
-            password_hash = seed_row[0] if isinstance(seed_row, tuple) else seed_row["password"]
-            cursor.execute(
-                """
-                INSERT INTO users (username, email, password, role, status, created_at)
-                VALUES (%s, %s, %s, 'employee', 'Active', NOW())
-                """,
-                (username, email, password_hash),
-            )
-            user_id = cursor.lastrowid
-        conn.commit()
-        return {
-            "id": int(user_id),
-            "email": email,
-            "username": username,
-            "password": settings.EMP_PASSWORD,
-        }
-    finally:
-        conn.close()
+    return AuthHelper.create_temp_employee_user(prefix="smart.otp")
 
 
 def _cleanup_temp_user(user_id: int, mailpit_ids: List[str]) -> None:
@@ -261,7 +231,7 @@ class TestSmartOtpTrustedDeviceLifecycle:
             # 1. First login from untrusted browser requires Email OTP
             login_page = LoginPage(driver).open()
             login_page.login(temp_email, temp_password, role="employee")
-            WebDriverWait(driver, 10).until(EC.url_contains("/verify-otp"))
+            AuthHelper.wait_for_otp_redirect_or_raise(login_page, temp_email, timeout=10)
             assert "/verify-otp" in driver.current_url
             assert driver.get_cookie("nexora_td") is None, (
                 "Untrusted browser must not hold a trusted-device cookie before OTP verification."

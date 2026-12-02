@@ -46,9 +46,9 @@ NEXORA HR operates two independent background execution containers:
 ### 2.1 Scheduler Service (`hris_scheduler`)
 
 Defined in `docker-compose.yml` and `docker-compose.prod.yml`:
-* **Image Context:** Built from [`docker/scheduler/Dockerfile`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/docker/scheduler/Dockerfile).
-* **Crontab:** Mounted from [`docker/scheduler/crontab`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/docker/scheduler/crontab).
-* **Entrypoint:** [`docker/scheduler/entrypoint.sh`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/docker/scheduler/entrypoint.sh) exports environment variables into `/etc/environment` and waits for database health before launching `cron -f -L 15`.
+* **Image Context:** Built from [`docker/scheduler/Dockerfile`](../../../docker/scheduler/Dockerfile).
+* **Crontab:** Mounted from [`docker/scheduler/crontab`](../../../docker/scheduler/crontab).
+* **Entrypoint:** [`docker/scheduler/entrypoint.sh`](../../../docker/scheduler/entrypoint.sh) exports environment variables into `/etc/environment` and waits for database health before launching `cron -f -L 15`.
 * **Logging:** Task output is redirected to `/proc/1/fd/1`, making it immediately accessible via `docker logs hris_scheduler`.
 
 ### 2.2 Worker Service (`hris_worker`)
@@ -62,7 +62,7 @@ Defined in `docker-compose.yml` and `docker-compose.prod.yml`:
 
 ## 3. Scheduled Tasks (Cron)
 
-Tasks are registered in [`App\Console\Kernel`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/Console/Kernel.php) and executed via `php bin/console schedule:run`:
+Tasks are registered in [`App\Console\Kernel`](../../../app/Console/Kernel.php) and executed via `php bin/console schedule:run`:
 
 | Task Name | Cron Schedule | Script / Handler | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -73,14 +73,14 @@ Tasks are registered in [`App\Console\Kernel`](file:///c:/xampp/htdocs/GitHub_Cl
 | `cleanup-temp-files` | `0 2 * * *` | `scripts/scheduled/cleanup-temp-files.php` | Removes CSV export files older than 24 hours from `storage/exports/`. |
 
 ### Overlap Protection
-All scheduled tasks utilize [`App\Console\TaskLock`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/Console/TaskLock.php), which acquires a non-blocking exclusive file lock (`flock(LOCK_EX | LOCK_NB)`) in `storage/locks/`. If a previous invocation is still active, subsequent runs are safely skipped without process pileup.
+All scheduled tasks utilize [`App\Console\TaskLock`](../../../app/Console/TaskLock.php), which acquires a non-blocking exclusive file lock (`flock(LOCK_EX | LOCK_NB)`) in `storage/locks/`. If a previous invocation is still active, subsequent runs are safely skipped without process pileup.
 
 ---
 
 ## 4. MySQL-Backed Job Queue
 
 ### 4.1 Database Schema
-Created via [`database/migrations/2026_11_08_create_queue_tables.sql`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/database/migrations/2026_11_08_create_queue_tables.sql):
+Created via [`database/migrations/2026_11_08_create_queue_tables.sql`](../../../database/migrations/2026_11_08_create_queue_tables.sql):
 
 * **`queue_jobs`**: Stores pending, reserved, and completed asynchronous jobs:
   - `id` (BIGINT UNSIGNED)
@@ -130,7 +130,7 @@ When a job throws an exception:
 
 ## 5. Registered Job Handlers
 
-All executable handlers are registered in [`App\Queue\JobRegistry`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/Queue/JobRegistry.php). Executing arbitrary class names or unverified PHP code is rejected:
+All executable handlers are registered in [`App\Queue\JobRegistry`](../../../app/Queue/JobRegistry.php). Executing arbitrary class names or unverified PHP code is rejected:
 
 1. `send_email` (`App\Queue\Handlers\SendEmailHandler`): Delivers HTML emails asynchronously via `MailService`.
 2. `send_notification` (`App\Queue\Handlers\SendNotificationHandler`): Writes persistent in-app notifications with event-level deduplication.

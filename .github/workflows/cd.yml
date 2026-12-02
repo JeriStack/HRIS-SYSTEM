@@ -45,9 +45,9 @@ jobs:
           test -f config/config.php || { echo "::error::config/config.php missing!"; exit 1; }
           test -f config/database.php || { echo "::error::config/database.php missing!"; exit 1; }
 
-          # Strict security verification: ensure .env is not present in repository
-          if [ -f .env ]; then
-            echo "::error::A .env file was found in the workspace. Secrets must not be packaged."
+          # Strict security verification: ensure no .env or private keys are present in repository
+          if [ -f .env ] || find . -maxdepth 3 \( -name '.env.*' ! -name '*.example' -o -name '*.pem' -o -name '*.key' \) | grep -q .; then
+            echo "::error::Secret or .env file detected in workspace. Secrets must not be packaged."
             exit 1
           fi
           echo "Production directory layout verified successfully."
@@ -67,13 +67,24 @@ jobs:
           RELEASE_NAME="hris-system-release-${{ github.sha }}"
           mkdir -p dist
 
-          # Package application files excluding development-only artifacts
+          # Package application files excluding development, test, agent, and secret artifacts
           tar --exclude='./.git' \
               --exclude='./.github' \
+              --exclude='./.agent' \
+              --exclude='./.impeccable' \
+              --exclude='./.jira' \
+              --exclude='./.vscode' \
               --exclude='./node_modules' \
               --exclude='./vendor' \
+              --exclude='./tests' \
+              --exclude='./e2e-tests' \
+              --exclude='./benchmarks' \
+              --exclude='./terraform' \
+              --exclude='./backups' \
               --exclude='./dist' \
               --exclude='./.env' \
+              --exclude='./.env.local' \
+              --exclude='./docker/mysql/my-exporter.prod.cnf' \
               -czf "dist/${RELEASE_NAME}.tar.gz" .
 
           echo "Release package created: dist/${RELEASE_NAME}.tar.gz"
@@ -105,6 +116,7 @@ jobs:
           SSH_HOST: ${{ secrets.SERVER_HOST }}
           SSH_USER: ${{ secrets.SERVER_USER }}
           SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SERVER_SSH_KNOWN_HOSTS }}
           SERVER_PATH: ${{ secrets.SERVER_PATH || '/var/www/hris' }}
         run: |
           echo "=========================================================="
@@ -113,17 +125,40 @@ jobs:
 
           if [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_KEY" ]; then
             echo "Remote server secrets detected. Initiating SSH deployment..."
-            
+
             mkdir -p ~/.ssh
+            chmod 700 ~/.ssh
             echo "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
             chmod 600 ~/.ssh/id_rsa
-            ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+            if [ -n "$SSH_KNOWN_HOSTS" ]; then
+              echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+              chmod 644 ~/.ssh/known_hosts
+            else
+              echo "::warning::SERVER_SSH_KNOWN_HOSTS secret not configured; falling back to ssh-keyscan. Pin host keys in GitHub Secrets for MITM protection."
+              ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+            fi
 
             echo "Deploying release to ${SSH_USER}@${SSH_HOST}:${SERVER_PATH}..."
-            scp dist/*.tar.gz "${SSH_USER}@${SSH_HOST}:${SERVER_PATH}/"
-            
-            # shellcheck disable=SC2029
-            ssh "${SSH_USER}@${SSH_HOST}" "set -e; cd ${SERVER_PATH} && tar -xzf hris-system-release-*.tar.gz && rm -f hris-system-release-*.tar.gz && chown -R www-data:www-data ${SERVER_PATH} && find ${SERVER_PATH} -type d -exec chmod 755 {} + && find ${SERVER_PATH} -type f -exec chmod 644 {} + && [ -f .env ] && chmod 600 .env; chmod 700 config && chmod +x scripts/deploy/*.sh scripts/backup/*.sh scripts/restore/*.sh && docker compose -f docker-compose.prod.yml up -d --build --remove-orphans && docker exec hris_app php bin/migrate.php && SMOKE_ENV=production bash scripts/deploy/smoke-test.sh http://127.0.0.1:80 && echo 'Deployment, migrations, and smoke tests completed successfully!'"
+            scp -o StrictHostKeyChecking=yes dist/*.tar.gz "${SSH_USER}@${SSH_HOST}:${SERVER_PATH}/"
+
+            ssh -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" bash -s -- "$SERVER_PATH" <<'REMOTE_EOF'
+          set -euo pipefail
+          TARGET_DIR="$1"
+          cd "$TARGET_DIR"
+          tar -xzf hris-system-release-*.tar.gz
+          rm -f hris-system-release-*.tar.gz
+          find "$TARGET_DIR" -maxdepth 1 ! -name '.env' ! -name 'storage' -exec chmod go-w {} +
+          mkdir -p storage/logs storage/locks storage/exports storage/uploads
+          chown -R www-data:www-data storage
+          chmod -R 0775 storage
+          if [ -f .env ]; then chmod 600 .env; fi
+          if [ -f docker/mysql/my-exporter.prod.cnf ]; then chmod 600 docker/mysql/my-exporter.prod.cnf; fi
+          chmod +x scripts/deploy/*.sh scripts/backup/*.sh scripts/restore/*.sh docker/mysql/init-prod/*.sh
+          docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+          docker exec hris_app php bin/migrate.php
+          SMOKE_ENV=production bash scripts/deploy/smoke-test.sh http://127.0.0.1:80
+          echo 'Deployment, migrations, and smoke tests completed successfully!'
+          REMOTE_EOF
 
             echo "Deployment to $SSH_HOST succeeded!"
           else

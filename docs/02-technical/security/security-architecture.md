@@ -1,237 +1,141 @@
-# NEXORA HR — Security Architecture & Guidelines
+# NEXORA HR — Security, Authentication & MFA Architecture
 
-**Project:** NEXORA HR  
+**Project:** NEXORA HR — Human Resource Information System  
 **Tagline:** People. Processes. Progress.  
-**Version:** 3.2  
+**Version:** 3.3  
 **Status:** Authoritative Security Specification  
-**Date:** November 2026 (ADR-012 Three-Role RBAC & Admin Governance)  
-**Document Owner:** Security Engineering & Repository Maintainer  
+**Last Updated:** December 2026  
+**Document Owner:** Security Engineering & Repository Maintainer
+
+> For external vulnerability reporting and disclosure SLAs, see the root [SECURITY.md](../../../SECURITY.md). For Smart OTP Trusted Devices specifics, see [smart-otp-trusted-devices.md](../../01-core/modules/smart-otp-trusted-devices.md).
 
 ---
 
 ## 1. Security Architecture Overview
 
-NEXORA HR enforces defense-in-depth security across all architectural layers. The system is designed to protect sensitive workforce Personally Identifiable Information (PII), prevent privilege escalation, guarantee transactional integrity, and neutralize common web application vulnerabilities (OWASP Top 10).
+NEXORA HR enforces defense-in-depth across every tier to protect workforce Personally Identifiable Information (PII), prevent privilege escalation, guarantee ACID transactional integrity, and mitigate OWASP Top 10 threats.
 
-```
+```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        NEXORA HR Security Perimeter                    │
 │                                                                        │
-│  [Rate Limiting & IP Throttling]                                       │
+│  [Rate Limiting & IP / Account Throttling]                             │
 │          │                                                             │
 │          ▼                                                             │
 │  [Synchronized CSRF Token Validation (CsrfMiddleware)]                 │
 │          │                                                             │
 │          ▼                                                             │
-│  [Primary Authentication: Bcrypt Cost 12 with Constant-Time Verify]    │
+│  [Primary Authentication: Bcrypt Cost 12 + Constant-Time Verify]       │
 │          │                                                             │
 │          ▼                                                             │
-│  [Mandatory 2FA: Cryptographic 6-Digit Email OTP / RFC 6238 TOTP]      │
+│  [Adaptive MFA: Smart Email OTP (5m TTL) / RFC 6238 TOTP / Trusted Dev]│
 │          │                                                             │
 │          ▼                                                             │
-│  [Session Security: ID Rotation + SHA-256 auth_fingerprint]            │
+│  [Session Security: ID Rotation + Live SHA-256 auth_fingerprint]       │
 │          │                                                             │
 │          ▼                                                             │
-│  [Continuous Live Account State Verification on Every HTTP Request]    │
+│  [Least-Privilege 3-Role RBAC (69 Permissions) + Ownership Guards]     │
 │          │                                                             │
 │          ▼                                                             │
-│  [Strict 3-Role RBAC: 'admin' vs 'hr' vs 'employee' + Ownership Checks]│
-│          │                                                             │
-│          ▼                                                             │
-│  [Data Layer: PDO Prepared Statements + Pessimistic Row-Level Locks]   │
+│  [Data Layer: PDO Prepared Statements + Pessimistic Row Locks]         │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Authentication & Multi-Factor Security
+## 2. Authentication, MFA & Smart OTP Controls
 
-### 2.1 Primary Authentication
-* **Password Hashing:** Passwords are hashed using standard PHP `password_hash($password, PASSWORD_BCRYPT, ['cost' => 12])`. Cost 12 requires ~250ms of CPU time per evaluation, significantly resisting offline brute-force attacks.
-* **Timing-Attack Resistance:** Password comparison uses `password_verify()`, which performs constant-time byte comparisons.
-* **Automatic Rehashing:** During authentication, `password_needs_rehash()` is inspected to migrate legacy hashes to updated security parameters transparently.
+### 2.1 Primary Credentials & Login Hardening
+- **Password Hashing:** `password_hash($password, PASSWORD_BCRYPT, ['cost' => 12])` (or `PASSWORD_DEFAULT`) with constant-time `password_verify()` and transparent `password_needs_rehash()` upgrades.
+- **Anti-Enumeration & Account Validation:** Normalized email/username lookups check account `status === 'Active'`, linked `employment_status === 'Active'`, and portal role match before issuing MFA challenges. Password recovery (`/forgot-password`) returns uniform non-enumerating responses (`docs/01-core/modules/public-help-and-password-recovery.md`).
+- **Primary Brute-Force Throttling:** Enforced per account (max 5 failures / 15 min) and per client IP (max 15 failures / 15 min).
 
-### 2.2 Multi-Factor Authentication (MFA)
-* **Email OTP (Default Channel):**
-  * Generates a 6-digit numeric token using `random_int(0, 999999)` with zero-padding.
-  * Tokens have a strict 10-minute (600 seconds) Time-To-Live (TTL).
-  * Hashes tokens prior to storage in `email_otps` using HMAC-SHA256 peppering.
-  * Maximum 5 verification attempts allowed per challenge; exceeding 5 attempts invalidates the challenge immediately.
-  * Rate-limited to at most 5 OTP generation requests per 15-minute window per account to prevent inbox flooding.
-* **TOTP Authenticator (Alternative Channel):**
-  * Complies with RFC 6238 standard utilizing HMAC-SHA1 with 30-second time steps.
-  * Secret keys are stored encrypted and provisioned via standard `otpauth://` QR codes.
-  * Validates current, previous, and next time windows (±30s) to absorb minor clock drift.
+### 2.2 Email OTP & RFC 6238 TOTP Policies
 
-### 2.3 Step-Up Authentication
-* High-impact administrative actions (e.g., employee status termination, organizational position removal) require Step-Up Authentication.
-* If the user's `last_mfa_verified_at` timestamp exceeds 15 minutes (900 seconds), `StepUpAuthService` prompts for password re-entry or fresh OTP confirmation before processing the action.
+| Policy Control | Enforcement Value | Implementation Details |
+| :--- | :--- | :--- |
+| **OTP Generation** | 6 numeric digits | `str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT)` |
+| **Challenge TTL** | **5 minutes (`300s`)** | `App\Models\EmailOtp::OTP_LIFETIME`; expired challenges are rejected & consumed |
+| **Hash & Pepper** | HMAC-SHA256 + `password_hash()` | Keyed with `OTP_PEPPER_SECRET` (`"{$userId}:{$plainOtp}"`) to defeat offline dictionary attacks |
+| **Single-Use & Locking** | Atomic `SELECT ... FOR UPDATE` | Consumed immediately on success (`consumed_at = NOW()`) to block replay races |
+| **Per-Challenge Attempts** | **5 attempts max** | Challenge invalidated immediately on 5th failed attempt |
+| **Cross-Challenge Lockout** | **10 failures / 15 min** | Rolling window prevents brute-forcing across newly requested codes |
+| **Inbox-Flooding Cap** | **5 codes / 15 min** | Capped across initial login and resend requests |
+| **Resend Cooldown** | **60 seconds** | Server-enforced minimum interval between code dispatches |
+| **Pending Session Timeout** | **15 minutes** | Pending unverified MFA challenge expires automatically |
+| **TOTP Authenticator (RFC 6238)** | 30-second timestep (±1 window) | Implemented via `App\Services\TotpService` & `user_totp` table; Base32 secrets encrypted at rest with **AES-256-GCM**, replay-protected via `last_used_timestep`, backed by single-use hashed recovery codes |
+
+### 2.3 Risk-Adaptive Smart OTP & Trusted Devices
+- **Standard Behavior:** Fresh sign-ins on unrecognized browsers or elevated-risk sessions require full Email OTP or TOTP verification.
+- **Trusted Browser Rotation (`nexora_td`):** Users may opt into browser trust (`App\Services\TrustedDeviceService` + `App\Services\AuthRiskService`) backed by hashed selector/validator tokens in `trusted_devices` and `user_auth_security_states`. Tokens rotate on use, revoke immediately on reuse detection or password reset, and are user-manageable at `/account/security` (see [smart-otp-trusted-devices.md](../../01-core/modules/smart-otp-trusted-devices.md)).
+- **Future Roadmap:** FIDO2 / WebAuthn hardware passkeys (`user_passkeys`) remain the planned next MFA evolution for phishing-resistant authentication.
+
+### 2.4 Step-Up Authentication (`App\Services\StepUpAuthService`)
+High-impact operations (user provisioning, role/status governance, employee deactivation, workforce status changes, sensitive security changes) require recent authentication:
+- Valid if the acting user completed MFA or step-up within `STEP_UP_WINDOW` (default `900s` / 15 minutes), **OR**
+- The request provides `current_password` verified server-side, refreshing the session's step-up timestamp. Client-supplied flags are never trusted.
 
 ---
 
-## 3. Session Management & Continuous Verification
+## 3. Session Management & Continuous State Verification
 
-### 3.1 Session Lifecycle Security
-* **Session ID Regeneration:** `session_regenerate_id(true)` is invoked immediately upon successful primary login and upon successful MFA completion, destroying the pre-authentication session ID to eliminate session fixation.
-* **Cookie Flags:** Cookies are configured with `HttpOnly=true` (inaccessible to JavaScript), `Secure=true` (HTTPS only in production), and `SameSite=Lax` or `Strict` (mitigating cross-site request forgery).
-* **Inactivity Expiration:** Sessions expire automatically after 30 minutes (1800 seconds) of inactivity.
+### 3.1 Session Lifecycle Hardening (`Core\Session`)
+- **Cookie Flags:** `HttpOnly = true`, `Secure = true` over HTTPS (including `X-Forwarded-Proto: https`), `SameSite = Lax`, `session.use_strict_mode = 1`, `session.use_only_cookies = 1`.
+- **Fixation Defense:** `session_regenerate_id(true)` runs on primary login, MFA challenge creation, MFA verification, and logout.
+- **Inactivity & Absolute Lifetimes:** Configurable `SESSION_LIFETIME` (default `1800s` / 30 min) and `SESSION_ABSOLUTE_LIFETIME` (default `43200s` / 12 hours). Background polling requests bearing `X-HRIS-Background: 1` do not extend the inactivity timer.
 
-### 3.2 Continuous State Re-validation (`verifyAuthenticatedAccountState`)
-Unlike legacy systems that trust cached session cookies until logout, NEXORA HR validates live account state on **every single authenticated request**:
+### 3.2 Continuous Live Verification (`verifyAuthenticatedAccountState`)
+On every authenticated HTTP request, `Core\Session::verifyAuthenticatedAccountState()` reloads the user's live auth state from MySQL and verifies:
+1. `users.status === 'Active'` and linked `employees.employment_status === 'Active'`.
+2. Session role strictly matches the database role.
+3. Constant-time `hash_equals()` match on `auth_fingerprint = hash('sha256', "{$id}|{$role}|{$status}|{$empStatus}|{$passwordHash}")`.
 
-```php
-// Core\Session::verifyAuthenticatedAccountState()
-$dbUser = $userModel->findByIdWithAuthState($userId);
-
-// 1. Account status must be 'Active'
-// 2. Linked employee record must be 'Active'
-// 3. User role must strictly match session role
-// 4. Cryptographic fingerprint must match current state
-$computedFingerprint = hash('sha256', "{$id}|{$role}|{$status}|{$empStatus}|{$passwordHash}");
-if (!hash_equals($sessionUser['auth_fingerprint'], $computedFingerprint)) {
-    self::invalidateAuthenticatedUser('Session terminated due to security change.');
-    return false;
-}
-```
-
-**Benefits:**
-* **Instant Session Invalidation:** Terminating or deactivating an employee record in HR cuts off their active browser sessions on their immediate next click.
-* **Live Profile Synchronization:** Changes to employee names, job titles, or department assignments synchronize to `$_SESSION['user']` instantly without requiring re-login.
+### 3.3 Immediate Revocation (`App\Services\AccountRevocationService`)
+When an account is deactivated, terminated, role-changed, or has its password reset, `AccountRevocationService::revokeUser($userId)` revokes active WebSocket tickets (`realtime_tickets`), invalidates pending OTP challenges (`email_otps`), and triggers immediate session termination on the user's next HTTP request.
 
 ---
 
 ## 4. Role-Based Access Control (RBAC) & Governance
 
-### 4.1 Authoritative Three-Role Architecture (ADR-012)
-NEXORA HR recognizes exactly three application roles:
+### 4.1 Least-Privilege Three-Role Model (ADR-012 & ADR-013)
+NEXORA HR enforces **69 granular permissions across 11 modules** (`Core\PermissionRegistry`):
 
-| Role | Permitted Capabilities | Prohibited Capabilities |
-|---|---|---|
-| **`admin`** | Full system-wide administrative oversight, Admin dashboard (`/admin/dashboard`), user account provisioning (`/admin/users*`), role assignment, account deactivation/reactivation, system configuration, audit log review, workforce CRUD, leave review/approval, reports. | Bypassing authentication, MFA, CSRF checks, or last-active Admin safety invariants. |
-| **`hr`** | Workforce operational CRUD (employees, departments, positions), leave approval queue processing, leave balance management, HR calendar, HR operational reports, HR activity logs. | Application-wide role assignment, user creation/deactivation, Admin provisioning, system security configuration. |
-| **`employee`** | Personal self-service dashboard (`/employee/dashboard`), viewing personal profile (`/employee/profile`), viewing personal leave balances, filing personal leave, cancelling own pending requests. | Strictly blocked from viewing other employees' data, administrative consoles, or workforce management tools. |
+| Role | Permitted Scope | Explicit Restrictions |
+| :--- | :--- | :--- |
+| **`admin`** | System governance (`/admin/dashboard`), user provisioning (`/admin/users*`), dynamic role-permission administration (`/admin/roles*`), HR-to-Admin support management (`/admin/support*` + private internal notes), system health, security & audit trail monitoring, read-only workforce oversight. | Blocked from HR operational mutations (employee/dept/position/leave writes), confidential employee leave documents, Employee Support complaints, and employee self-service (`/employee/*`). |
+| **`hr`** | Workforce CRUD (`/hr/employees*`, `/hr/departments*`, `/hr/positions*`), leave approvals, policies & balances, announcements management, Employee Support & Confidential Complaints (`/hr/support*` with COI exclusions), HR-to-Admin ticket submission (`/hr/help*`), HR reports. | Blocked from `/admin/*` governance, role-permission modifications, user account administration, and Admin internal notes. |
+| **`employee`** | Self-service dashboard (`/employee/dashboard`), personal profile & correction requests, leave balances/filing/cancellation, announcements feed, Employee Help & Support (`/support*`), personal security settings (`/account/security`). | Strictly isolated to own `employee_id` / `user_id`; any cross-employee access attempt returns `HTTP 403 Forbidden`. |
 
-### 4.2 Controlled Admin Provisioning
-* **No Public Admin Registration:** Admin accounts cannot be registered publicly or self-promoted by existing users.
-* **CLI Setup Tool:** Initial Administrator bootstrapping is performed strictly via `bin/create_admin_user.php`.
-* **Password Complexity:** Passwords must meet or exceed 8 characters with at least one uppercase letter, one lowercase letter, one number, and one special character.
-* **Audit Trail:** Bootstrapping creates an explicit audit event (`ADMIN_BOOTSTRAPPED_CLI`) recording IP/host and admin username.
-* **Duplicate Protection:** The CLI script refuses to provision additional Admin accounts without explicit `--force` override when an active Admin exists.
+See [Role-Permission Matrix](../../05-reference/rbac/role-permission-matrix.md) and [Authorization Architecture](../../05-reference/rbac/authorization-architecture.md) for full details.
 
-### 4.3 Last Active Admin Lockout Protection
-To prevent accidental loss of system governance, the application enforces transactional lockout protection:
-* An Administrator cannot delete, deactivate, or demote the last remaining active Administrator in `users`.
-* Administrators and HR officers cannot self-demote or self-deactivate their own active sessions (`Cannot demote or deactivate your own active account.`).
-* Attempting to demote or deactivate the last Administrator halts with a clear security alert: `System Lockout Protection: Cannot demote or deactivate the last remaining active Administrator in the system.`
-
-### 4.4 Record Ownership Validation
-All employee self-service endpoints enforce strict ownership validation:
-* An employee querying `/employee/profile` or `/employee/leave-balances` can only retrieve records matching their own `$_SESSION['user']['employee_id']`.
-* If a query parameter attempts to request another employee ID (e.g., `/employee/profile?emp_id=99`), the controller detects the ownership mismatch and halts execution with **HTTP 403 Forbidden**.
-
-### 4.5 Dynamic Permission Management & Immutable Admin Security
-* **Immutable Administrator Authority:** The `admin` role inherently and permanently retains all 33 registered system permissions. Ordinary permission management endpoints reject any attempt to modify or strip Admin permissions with a strict security rejection: `The Admin role possesses full system authority and cannot be modified.`
-* **Atomic Transaction Safety:** Permission modifications are executed within atomic database transactions (`START TRANSACTION` ... `COMMIT`) to prevent partial or corrupted permission states.
-* **Instant Authorization Cache Invalidation:** Permission modifications invalidate in-memory permission caches across all roles immediately upon commit, applying permission changes on the user's very next HTTP request without requiring re-login.
-* **Granular Audit Trail (`permission_audit_logs`):** Every granted or revoked permission is recorded synchronously, logging the acting administrator's user ID, target role ID, permission ID, action (`granted` / `revoked`), IP address, user agent, and timestamp.
-* **Deny-by-Default Policy:** Unknown roles, unregistered permission strings, or unassigned permissions evaluate to `false` (fail-closed).
-* **CSRF & Step-Up Defense:** Dynamic permission changes require protected `POST` requests guarded by `CsrfMiddleware` and administrative session authentication.
+### 4.2 Controlled Admin Provisioning & Lockout Protection
+- **CLI-Only Admin Bootstrap:** No public admin registration exists; initial admin provisioning runs via `php bin/create_admin_user.php` (audited as `ADMIN_BOOTSTRAPPED_CLI`, requiring `--force` if an active admin already exists).
+- **Last Active Admin Protection:** Transactional guards prohibit deactivating or demoting the last remaining active Administrator and prohibit self-demotion/self-deactivation.
+- **Immutable Admin Governance & Atomic Role Updates:** Role-permission edits run inside atomic database transactions, immediately invalidate authorization caches, and log every grant/revoke to `permission_audit_logs`. Unknown roles or unregistered permission slugs fail closed (`false`).
 
 ---
 
-## 5. Input Validation, Output Sanitization & Injection Defense
+## 5. Injection, XSS, CSRF & Confidentiality Defenses
 
-### 5.1 SQL Injection Neutralization
-* Direct SQL string concatenation with request parameters is strictly forbidden.
-* All database interactions use PDO prepared statements with explicit parameter binding:
-  ```php
-  $stmt = $pdo->prepare("SELECT * FROM employees WHERE id = :id AND employment_status = :status");
-  $stmt->execute(['id' => $empId, 'status' => 'Active']);
-  ```
-* Identifiers (table and column names) are never accepted directly from user input; they are strictly validated against hardcoded allowlists.
-
-### 5.2 Cross-Site Scripting (XSS) Prevention
-* All dynamic content rendered inside HTML templates is sanitized using the global `e()` helper:
-  ```php
-  function e(?string $value): string {
-      return htmlspecialchars($value ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-  }
-  ```
-* JSON API responses set strict `Content-Type: application/json; charset=utf-8` and use `json_encode()` with `JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP`.
-
-### 5.3 Cross-Site Request Forgery (CSRF) Protection
-* All state-altering HTTP methods (`POST`, `PUT`, `DELETE`) are gated by `CsrfMiddleware`.
-* Forms must embed `<?= csrf_field() ?>`.
-* JavaScript API clients (`realtime.js`, fetch requests) transmit the token via the `X-CSRF-TOKEN` HTTP header.
-* Tokens are generated using `bin2hex(random_bytes(32))` and evaluated via constant-time `hash_equals()`.
+- **SQL Injection:** Strict PDO prepared statements with parameter binding everywhere; dynamic `ORDER BY` / table identifiers are validated against explicit allowlists (`Core\ServerDataTable`).
+- **XSS Prevention:** All SSR HTML output is escaped via `e()` (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`); JSON responses set `application/json; charset=utf-8` with hex escaping; client-side PJAX (`public/assets/js/server-datatable.js`) validates strict same-origin HTTP(S) URLs, percent-encodes components, and swaps DOM nodes via `document.importNode` + `replaceChildren` rather than `innerHTML`.
+- **CSRF Protection:** All mutating HTTP verbs require valid 32-byte random tokens (`csrf_field()` or `X-CSRF-TOKEN` header) verified via `hash_equals()` in `Core\CsrfMiddleware`.
+- **Upload & Confidentiality Isolation:** Attachments live outside webroot in `storage/uploads/` protected by `.htaccess` deny rules and served only through authenticated, ownership/COI-checked controller download endpoints.
 
 ---
 
-## 6. Real-Time WebSocket & Data Protection
+## 6. Real-Time WebSocket Security
 
-### 6.1 Single-Use Connection Tickets
-* The Ratchet WebSocket server (:8090) does not accept raw session cookies directly.
-* Browsers authenticate via a single-use, cryptographically secure ticket obtained via `POST /realtime/ticket`.
-* Tickets have a 60-second validity window and are deleted immediately upon consumption.
-
-### 6.2 Personally Identifiable Information (PII) Masking
-* WebSocket broadcast payloads strip all sensitive personal data (e.g., phone numbers, home addresses, dates of birth, medical details).
-* Payloads are role-tailored: HR users receive high-level organizational alert metadata, while employees receive only their own request status updates.
+- **Single-Use Tickets:** `POST /realtime/ticket` issues short-lived random tickets stored in `realtime_tickets` and consumed atomically on `/ws` handshake (`App\Realtime\HandshakeGuard`). Raw session cookies are never trusted by the WebSocket port.
+- **PII Masking & Channel Isolation:** `RealtimePolicy` strips sensitive personal fields and scopes events strictly by user ID and role.
 
 ---
 
-## 7. Audit Logging & Security Activity Monitoring
+## 7. Tamper-Evident Audit Logging (`Core\AuditService`)
 
-Every security-sensitive and business-critical operation is recorded synchronously through the centralized `Core\AuditService` in the `activity_logs` table:
-
-```sql
-INSERT INTO activity_logs (
-    event_id,
-    user_id,
-    actor_role,
-    action,
-    category,
-    description,
-    entity_type,
-    entity_id,
-    old_values,
-    new_values,
-    status,
-    ip_address,
-    user_agent,
-    request_id,
-    created_at
-) VALUES (
-    :event_id, :user_id, :actor_role, :action, :category, :description,
-    :entity_type, :entity_id, :old_values, :new_values, :status,
-    :ip_address, :user_agent, :request_id, NOW()
-);
-```
-
-### 7.1 Authoritative Event Structure
-* **Event ID (`event_id`)**: Cryptographically random unique event identifier prefixed with `evt_` (e.g., `evt_4a78c19ef201...`).
-* **Correlation ID (`request_id`)**: Persistent request lifecycle correlation identifier prefixed with `req_` (e.g., `req_e8910cb5a123...`).
-* **Actor Identification**: Stores both `user_id` and the immutable `actor_role` at the exact time of the transaction.
-* **Audit Categories**:
-  - `auth`: Authentication events (logins, logouts, OTP verification, lockouts).
-  - `user`: Account lifecycle (provisioning, updates, status changes).
-  - `rbac`: Role permissions and capability modifications.
-  - `employee`: Personnel records CRUD and status mutations.
-  - `organization`: Department and position administration.
-  - `leave`: Leave filing, policy administration, balances, approvals, and rejections.
-  - `reports`: System report queries and CSV audit exports.
-  - `system`: Environment, email, and runtime configuration settings.
-* **Status**: `SUCCESS`, `FAILURE`, or `WARNING`.
-
-### 7.2 Automated Sensitive Data Redaction
-Before any state-change diff or description is persisted, `Core\AuditService::redact()` recursively scrubs sensitive keys, replacing them with `[REDACTED]`. Protected keys include:
-* Passwords and hashes (`password`, `password_hash`, `current_password`, `new_password`)
-* One-Time Passwords (`otp`, `totp`, `totp_secret`)
-* Security tokens and session identifiers (`token`, `secret`, `session_id`, `cookie`, `auth_fingerprint`)
-* Cryptographic keys (`private_key`, `api_key`)
-
-### 7.3 Immutability and Audit Integrity
-* **Strict Read-Only Enforcement**: Audit logs have no update, edit, or delete endpoints in controllers or routing tables.
-* **Spreadsheet Formula Injection Defense**: When exporting audit records via `GET /activity-logs/export`, any leading formula character (`=`, `+`, `-`, `@`, `\t`, `\r`) is safely prefixed with `'` to neutralize CSV formula execution in Excel/Calc.
-* **Self-Auditing Exports**: Every export operation writes an `AUDIT_EXPORTED` event to record who exported logs, matching filters, and timestamp.
-
+All security and operational events persist to `activity_logs` with:
+- **Unique & Correlated IDs:** `event_id` (`evt_*`), `request_id` (`req_*`), `user_id`, immutable `actor_role`, `category` (`auth`, `user`, `rbac`, `employee`, `organization`, `leave`, `reports`, `system`, `support`, `announcements`), `action`, `status` (`SUCCESS`/`FAILURE`/`WARNING`), `old_values`, `new_values`, `ip_address`, `user_agent`.
+- **SHA-256 Hash Chaining:** Sequential `prev_hash` / `event_hash` chain detects retroactive tampering.
+- **Tracked Security Events:** `AUTH_LOGIN`, `AUTH_FAILED`, `AUTH_RATE_LIMITED`, `AUTH_OTP_DISPATCHED`, `AUTH_OTP_FAILED`, `AUTH_OTP_EXHAUSTED`, `AUTH_OTP_LOCKED_OUT`, `AUTH_LOGOUT`, `USER_PROVISIONED`, `USER_ROLE_UPDATED`, `EMPLOYEE_DEACTIVATED`, `STEP_UP_VERIFIED`, `STEP_UP_FAILED`, `AUDIT_EXPORTED`.
+- **Recursive Secret Redaction:** `Core\AuditService::redact()` masks passwords, OTP/TOTP secrets, tokens, cookies, `auth_fingerprint`, and API/private keys as `[REDACTED]` prior to persistence or CSV export.
+- **Immutability & CSV Formula Defense:** No update/delete endpoints exist for audit logs. Streaming CSV exports (`GET /activity-logs/export`) neutralize spreadsheet formula injection by prefixing leading `=`, `+`, `-`, `@`, `\t`, `\r` characters with `'`, and self-audit every export as `AUDIT_EXPORTED`.

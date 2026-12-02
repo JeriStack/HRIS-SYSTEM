@@ -21,26 +21,26 @@
 <div class="card" style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 0.75rem; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
     <div style="font-size: 0.75rem; font-weight: 700; color: #64748B; text-transform: uppercase; margin-bottom: 0.75rem;">Select Topic</div>
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="topicButtonGroup">
-        <optgroup label="Sorting">
+        <div role="group" aria-label="Sorting" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'bubble' ? 'active' : '' ?>" data-cat="sort" data-topic="bubble">Bubble Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'selection' ? 'active' : '' ?>" data-cat="sort" data-topic="selection">Selection Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'insertion' ? 'active' : '' ?>" data-cat="sort" data-topic="insertion">Insertion Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'merge' ? 'active' : '' ?>" data-cat="sort" data-topic="merge">Merge Sort</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'quick' ? 'active' : '' ?>" data-cat="sort" data-topic="quick">Quick Sort</button>
-        </optgroup>
+        </div>
         <div style="width: 1px; background: #E2E8F0; margin: 0 0.25rem;"></div>
-        <optgroup label="Searching">
+        <div role="group" aria-label="Searching" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'linear' ? 'active' : '' ?>" data-cat="search" data-topic="linear">Linear Search</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'binary' ? 'active' : '' ?>" data-cat="search" data-topic="binary">Binary Search</button>
-        </optgroup>
+        </div>
         <div style="width: 1px; background: #E2E8F0; margin: 0 0.25rem;"></div>
-        <optgroup label="Data Structures">
+        <div role="group" aria-label="Data Structures" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-topic <?= $currentTopic === 'stack' ? 'active' : '' ?>" data-cat="stack" data-topic="stack">Stack</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'queue' ? 'active' : '' ?>" data-cat="queue" data-topic="queue">Queue</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'linked_list' ? 'active' : '' ?>" data-cat="linked_list" data-topic="linked_list">Linked List</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'hash_table' ? 'active' : '' ?>" data-cat="hash_table" data-topic="hash_table">Hash Table</button>
             <button type="button" class="btn btn-topic <?= $currentTopic === 'bst' ? 'active' : '' ?>" data-cat="bst" data-topic="bst">Binary Search Tree</button>
-        </optgroup>
+        </div>
     </div>
 </div>
 
@@ -108,7 +108,7 @@
             </div>
 
             <!-- Execution Actions -->
-            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem; pt: 1rem; border-top: 1px solid #F1F5F9;">
+            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #F1F5F9;">
                 <button type="submit" id="btnRun" class="btn btn-primary" style="flex: 1; padding: 0.65rem 1.25rem; font-weight: 600;">
                     ▶ Run Operation
                 </button>
@@ -216,8 +216,15 @@
         const operationSelect = document.getElementById('operationSelect');
         const valueInputGroup = document.getElementById('valueInputGroup');
         const valueInput = document.getElementById('valueInput');
+        const valueLabel = document.getElementById('valueLabel');
         const keyInputGroup = document.getElementById('keyInputGroup');
         const keyInput = document.getElementById('keyInput');
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] || ch;
+            });
+        }
 
         const resultContent = document.getElementById('resultContent');
         const statusBadge = document.getElementById('statusBadge');
@@ -358,7 +365,10 @@
                 targetInputGroup.style.display = 'none';
                 structureInputGroup.style.display = 'block';
                 keyInputGroup.style.display = (topic === 'hash_table') ? 'block' : 'none';
-                valueInputGroup.style.display = (topic === 'hash_table' || topic === 'stack' || topic === 'queue' || topic === 'linked_list') ? 'block' : 'none';
+                valueInputGroup.style.display = (topic === 'hash_table' || topic === 'stack' || topic === 'queue' || topic === 'linked_list' || topic === 'bst') ? 'block' : 'none';
+                if (valueLabel) {
+                    valueLabel.textContent = (topic === 'bst') ? 'Target / Node Key:' : 'Value / Payload:';
+                }
 
                 // Populate operations
                 operationSelect.innerHTML = '';
@@ -394,6 +404,7 @@
                 valueInput.value = 'David Domingo';
             } else if (topic === 'bst') {
                 arrayInput.value = '50, 25, 75, 10, 40, 60, 90';
+                valueInput.value = '40';
             }
         }
 
@@ -466,7 +477,7 @@
                 if (!resp.ok || !data.success) {
                     statusBadge.className = 'badge badge-error';
                     statusBadge.innerText = 'Error';
-                    resultContent.innerHTML = `<span style="color: #EF4444;">Error: ${data.error || 'Execution failed.'}</span>`;
+                    resultContent.innerHTML = `<span style="color: #EF4444;">Error: ${escapeHtml(data.error || 'Execution failed.')}</span>`;
                     return;
                 }
 
@@ -496,22 +507,23 @@
                 // Render Result
                 let html = '';
                 if (category === 'sort') {
-                    html = `<div><strong style="color: #38BDF8;">// Original Input:</strong> [${data.original.join(', ')}]</div>` +
-                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Final Sorted:</strong> [${data.sorted.join(', ')}]</div>` +
-                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Executed ${data.stats.comparisons} comparisons & ${data.stats.swaps} swaps in ${data.stats.elapsed_ms} ms.</div>`;
+                    html = `<div><strong style="color: #38BDF8;">// Original Input:</strong> [${escapeHtml((data.original || []).join(', '))}]</div>` +
+                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Final Sorted:</strong> [${escapeHtml((data.sorted || []).join(', '))}]</div>` +
+                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Executed ${Number(data.stats.comparisons || 0)} comparisons &amp; ${Number(data.stats.swaps || 0)} swaps in ${escapeHtml(data.stats.elapsed_ms)} ms.</div>`;
                 } else if (category === 'search') {
-                    html = `<div><strong style="color: #38BDF8;">// Search Target:</strong> ${data.target}</div>` +
-                        `<div style="margin-top: 0.5rem;"><strong style="color: ${data.found ? '#4ADE80' : '#EF4444'};">// Outcome:</strong> ${data.found ? `Target found at index [${data.index}]` : 'Target not found in dataset'}</div>` +
-                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Completed in ${data.stats.comparisons} comparisons (${data.stats.elapsed_ms} ms).</div>`;
+                    html = `<div><strong style="color: #38BDF8;">// Search Target:</strong> ${escapeHtml(data.target)}</div>` +
+                        `<div style="margin-top: 0.5rem;"><strong style="color: ${data.found ? '#4ADE80' : '#EF4444'};">// Outcome:</strong> ${data.found ? `Target found at index [${Number(data.index)}]` : 'Target not found in dataset'}</div>` +
+                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Completed in ${Number(data.stats.comparisons || 0)} comparisons (${escapeHtml(data.stats.elapsed_ms)} ms).</div>`;
                 } else if (category === 'bst') {
-                    html = `<div><strong style="color: #38BDF8;">// BST Operation:</strong> ${data.operation}</div>` +
-                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Result:</strong> ${data.message}</div>` +
-                        (data.traversal ? `<div style="margin-top: 0.5rem;"><strong style="color: #A78BFA;">// Traversal Order:</strong> [${data.traversal.map(n => n.key).join(' → ')}]</div>` : '') +
-                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Tree size: ${data.size} nodes | Height: ${data.height} levels.</div>`;
+                    const hasTraversal = Array.isArray(data.traversal) && data.traversal.length > 0;
+                    html = `<div><strong style="color: #38BDF8;">// BST Operation:</strong> ${escapeHtml(data.operation)}</div>` +
+                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Result:</strong> ${escapeHtml(data.message)}</div>` +
+                        (hasTraversal ? `<div style="margin-top: 0.5rem;"><strong style="color: #A78BFA;">// Traversal Order:</strong> [${escapeHtml(data.traversal.map(n => n.key).join(' → '))}]</div>` : '') +
+                        `<div style="margin-top: 0.5rem; color: #94A3B8;">Tree size: ${Number(data.size || 0)} nodes | Height: ${Number(data.height || 0)} levels.</div>`;
                 } else {
-                    html = `<div><strong style="color: #38BDF8;">// Structure:</strong> ${data.structure} (${data.operation})</div>` +
-                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Status:</strong> ${data.message}</div>` +
-                        `<div style="margin-top: 0.5rem; color: #94A3B8;">State Array: ${JSON.stringify(data.after)}</div>`;
+                    html = `<div><strong style="color: #38BDF8;">// Structure:</strong> ${escapeHtml(data.structure)} (${escapeHtml(data.operation)})</div>` +
+                        `<div style="margin-top: 0.5rem;"><strong style="color: #4ADE80;">// Status:</strong> ${escapeHtml(data.message)}</div>` +
+                        `<div style="margin-top: 0.5rem; color: #94A3B8;">State: ${escapeHtml(JSON.stringify(data.after))}</div>`;
                 }
 
                 resultContent.innerHTML = html;
@@ -520,11 +532,15 @@
                 btnRun.innerText = '▶ Run Operation';
                 statusBadge.className = 'badge badge-error';
                 statusBadge.innerText = 'Exception';
-                resultContent.innerHTML = `<span style="color: #EF4444;">Network Error: ${err.message}</span>`;
+                resultContent.innerHTML = `<span style="color: #EF4444;">Network Error: ${escapeHtml(err.message)}</span>`;
             }
         });
 
-        // Initialize default layout
-        updateFormLayout('sort', '<?= e($currentTopic) ?>');
+        // Initialize default layout from active topic button
+        const initialActiveBtn = document.querySelector('#topicButtonGroup .btn-topic.active');
+        const initialCat = initialActiveBtn ? initialActiveBtn.dataset.cat : 'sort';
+        const initialTopic = initialActiveBtn ? initialActiveBtn.dataset.topic : '<?= e($currentTopic) ?>';
+        updateFormLayout(initialCat, initialTopic);
+        loadExample(initialTopic);
     });
 </script>

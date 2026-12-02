@@ -84,7 +84,8 @@ $showConfidentialCard = !empty($stats['show_confidential_metric']);
     <?php endif; ?>
 </section>
 
-<section class="card" aria-labelledby="hrSupportInboxHeading">
+<?php $dt = $dt ?? []; ?>
+<section class="card" data-server-datatable="hr-support-inbox" aria-labelledby="hrSupportInboxHeading">
     <div class="card-header">
         <div>
             <h2 id="hrSupportInboxHeading" class="card-title">Support Inbox</h2>
@@ -94,11 +95,19 @@ $showConfidentialCard = !empty($stats['show_confidential_metric']);
                     : 'Showing general support requests only (confidential workplace complaints require designated handler clearance)' ?>
             </span>
         </div>
-        <span class="badge badge-neutral tabular-nums"><?= count($tickets) ?> ticket<?= count($tickets) === 1 ? '' : 's' ?></span>
+        <?php $hrSupTotal = (int)($dt['total'] ?? count($tickets)); ?>
+        <span class="badge badge-neutral tabular-nums"><?= $hrSupTotal ?> ticket<?= $hrSupTotal === 1 ? '' : 's' ?></span>
     </div>
 
     <search>
-        <form method="GET" action="<?= url('/hr/support') ?>" class="support-filter-bar" aria-label="Filter HR support inbox">
+        <form method="GET" action="<?= url('/hr/support') ?>" class="support-filter-bar" data-dt-form aria-label="Filter HR support inbox">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div class="support-filter-field">
                 <label for="hrInboxSearch">Search</label>
                 <input
@@ -108,6 +117,7 @@ $showConfidentialCard = !empty($stats['show_confidential_metric']);
                     class="form-control"
                     placeholder="Ticket ref, employee, subject"
                     value="<?= e((string)$filters['search']) ?>"
+                    data-dt-search
                 >
             </div>
             <div class="support-filter-field">
@@ -176,13 +186,13 @@ $showConfidentialCard = !empty($stats['show_confidential_metric']);
                 <caption class="support-table-caption">Accessible employee support requests and authorized confidential complaints</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Ticket Reference</th>
-                        <th scope="col">Employee</th>
-                        <th scope="col">Category</th>
-                        <th scope="col">Subject</th>
-                        <th scope="col">Submitted</th>
-                        <th scope="col">Priority</th>
-                        <th scope="col">Status</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ticket_ref') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ticket_ref', 'Ticket Reference') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'employee') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'employee', 'Employee') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'subject') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'subject', 'Subject') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Submitted') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'priority') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'priority', 'Priority') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
                         <th scope="col">Assigned Handler</th>
                         <th scope="col" class="text-right">Action</th>
                     </tr>
@@ -263,4 +273,5 @@ $showConfidentialCard = !empty($stats['show_confidential_metric']);
             </table>
         <?php endif; ?>
     </div>
+    <?php $dtLabel = 'support tickets'; require __DIR__ . '/../../partials/datatable_pagination.php'; ?>
 </section>

@@ -5,8 +5,11 @@ Never bypasses authentication; respects CSRF, password hashing, and role checks.
 """
 
 import time
-from typing import Optional
+import uuid
+from typing import Any, Dict, Optional
 import pymysql
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.support.ui import WebDriverWait
 
 from config.settings import settings
 from pages.login_page import LoginPage
@@ -21,6 +24,11 @@ class AuthHelper:
     # Precomputed bcrypt hash of "123456" for secure test verification without SMTP delays
     TEST_OTP_CODE = "123456"
     TEST_OTP_HASH = "$2y$12$ulJbdifoB.gRFKTXXIeQpuouOakUnwRNFbM7ZuWs9EBecPrZEb0zG"
+
+    # Canonical bcrypt hash of seeded "Employee@123" (matches database/seed.sql)
+    # Used by isolated temp-user tests so they never break if david.cruz's DB password changes.
+    SEED_EMP_PASSWORD = "Employee@123"
+    SEED_EMP_PASSWORD_HASH = "$2y$12$Rn6ZSP6XUZESPhtJMn1woeH7QCGhpMjiOy6SlKlDjhT5qa6BmwNvK"
 
     @classmethod
     def get_db_connection(cls):
@@ -132,6 +140,63 @@ class AuthHelper:
             conn.close()
 
     @classmethod
+    def create_temp_employee_user(cls, prefix: str = "e2e.emp") -> Dict[str, Any]:
+        """
+        Create an isolated temporary active Employee account for E2E auth tests.
+        Uses a self-contained bcrypt hash matching SEED_EMP_PASSWORD ('Employee@123')
+        so temp-user tests remain independent of mutations to seeded user rows.
+        """
+        suffix = uuid.uuid4().hex[:8]
+        email = f"{prefix}.{suffix}@company.test"
+        username = f"{prefix.replace('.', '_')}_{suffix}"
+        conn = cls.get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO users (username, email, password, role, status, created_at)
+                    VALUES (%s, %s, %s, 'employee', 'Active', NOW())
+                    """,
+                    (username, email, cls.SEED_EMP_PASSWORD_HASH),
+                )
+                user_id = cursor.lastrowid
+            conn.commit()
+            return {
+                "id": int(user_id),
+                "email": email,
+                "username": username,
+                "password": cls.SEED_EMP_PASSWORD,
+            }
+        finally:
+            conn.close()
+
+    @classmethod
+    def wait_for_otp_redirect_or_raise(cls, login_page: LoginPage, email: str, timeout: int = 15) -> None:
+        """
+        Wait for /login POST to redirect to /verify-otp.
+        Fails fast with the visible login alert text if authentication is rejected
+        instead of waiting the full timeout with an opaque TimeoutException.
+        """
+        driver = login_page.driver
+        try:
+            WebDriverWait(driver, timeout).until(
+                lambda d: "/verify-otp" in d.current_url
+                or bool(d.find_elements(*login_page.ALERT_ERROR))
+                or bool(d.find_elements(*login_page.ALERT_BANNER))
+            )
+        except TimeoutException:
+            raise TimeoutException(
+                f"URL did not contain '/verify-otp' within {timeout}s for '{email}' "
+                f"(Current: {driver.current_url})"
+            )
+
+        if "/verify-otp" not in driver.current_url:
+            err_text = login_page.get_error_message() or "no alert banner visible"
+            raise AssertionError(
+                f"Login for '{email}' was rejected at {driver.current_url}: {err_text}"
+            )
+
+    @classmethod
     def login_as_hr(cls, driver) -> HrDashboardPage:
         """
         Completes the full 2FA login sequence as HR Administrator.
@@ -142,8 +207,8 @@ class AuthHelper:
         login_page = LoginPage(driver).open()
         login_page.login(settings.HR_EMAIL, settings.HR_PASSWORD, role="hr")
 
-        # Wait for redirect to /verify-otp
-        login_page.wait_for_url_contains("/verify-otp", timeout=15)
+        # Wait for redirect to /verify-otp (or fail fast with visible login error)
+        cls.wait_for_otp_redirect_or_raise(login_page, settings.HR_EMAIL, timeout=15)
 
         # Synchronize test OTP challenge hash
         cls.sync_active_otp_challenge(settings.HR_EMAIL)
@@ -167,8 +232,8 @@ class AuthHelper:
         login_page = LoginPage(driver).open()
         login_page.login(settings.EMP_EMAIL, settings.EMP_PASSWORD, role="employee")
 
-        # Wait for redirect to /verify-otp
-        login_page.wait_for_url_contains("/verify-otp", timeout=15)
+        # Wait for redirect to /verify-otp (or fail fast with visible login error)
+        cls.wait_for_otp_redirect_or_raise(login_page, settings.EMP_EMAIL, timeout=15)
 
         # Synchronize test OTP challenge hash
         cls.sync_active_otp_challenge(settings.EMP_EMAIL)

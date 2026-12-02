@@ -32,23 +32,25 @@
 </div>
 
 <!-- Active Administrators Table -->
-<div class="card" style="margin-bottom: var(--space-6);">
+<?php $adminsDt = $adminsDt ?? []; $logsDt = $logsDt ?? []; ?>
+<div class="card" data-server-datatable="admin-accounts" style="margin-bottom: var(--space-6);">
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
         <div>
             <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;">Active Administrators Inventory</h2>
-            <span style="font-size: 0.8125rem; color: var(--color-text-muted);"><?= (int)$adminCount ?> total administrator account(s) registered in the system.</span>
+            <span style="font-size: 0.8125rem; color: var(--color-text-muted);"><?= (int)$adminCount ?> active administrator account(s) registered in the system.</span>
         </div>
         <span class="badge badge-primary"><?= (int)$adminCount ?> Active Admin(s)</span>
     </div>
+    <?php $dt = $adminsDt; $dtSearchPlaceholder = 'Search admin username, name, or email...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="table table-hover" aria-label="Administrator Accounts">
             <thead>
                 <tr>
-                    <th style="width: 80px;">User ID</th>
-                    <th>Username / Identity</th>
-                    <th>Email Address</th>
-                    <th>Status</th>
-                    <th>Provisioned Date</th>
+                    <th style="width: 80px;" aria-sort="<?= \Core\ServerDataTable::ariaSort($adminsDt, 'id') ?>"><?= \Core\ServerDataTable::sortHeader($adminsDt, 'id', 'User ID') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($adminsDt, 'username') ?>"><?= \Core\ServerDataTable::sortHeader($adminsDt, 'username', 'Username / Identity') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($adminsDt, 'email') ?>"><?= \Core\ServerDataTable::sortHeader($adminsDt, 'email', 'Email Address') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($adminsDt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($adminsDt, 'status', 'Status') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($adminsDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($adminsDt, 'created_at', 'Provisioned Date') ?></th>
                     <th style="width: 140px; text-align: right;">Action</th>
                 </tr>
             </thead>
@@ -83,9 +85,13 @@
                         </td>
                     </tr>
                 <?php endforeach; ?>
+                <?php if (empty($activeAdmins)): ?>
+                    <tr><td colspan="6" class="text-center" style="padding: 1.5rem; color: var(--color-text-muted);">No matching administrator accounts found.</td></tr>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
+    <?php $dt = $adminsDt; $dtLabel = 'administrators'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>
 
 <!-- Controlled Setup CLI Instructions -->
@@ -105,19 +111,20 @@
 </div>
 
 <!-- Admin Provisioning Audit Trail -->
-<div class="card">
+<div class="card" id="provisioning-audit" data-server-datatable="admin-prov-logs">
     <div class="card-header">
-        <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;"><span>📜</span> Provisioning &amp; Role Modification Audit Trail</h2>
+        <h2 class="card-title" style="margin: 0; font-size: 1rem; font-weight: 600;"><span>📜</span> Provisioning &amp; Role Modification Audit Trail (<?= (int)($logsDt['total'] ?? count($adminAuditLogs)) ?>)</h2>
     </div>
+    <?php $dt = $logsDt; $dtSearchPlaceholder = 'Search actor, action, description, or IP...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
     <div class="table-responsive">
         <table class="table table-hover" aria-label="Provisioning Audit Logs">
             <thead>
                 <tr>
-                    <th>Actor</th>
-                    <th>Action</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($logsDt, 'username') ?>"><?= \Core\ServerDataTable::sortHeader($logsDt, 'username', 'Actor') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($logsDt, 'action') ?>"><?= \Core\ServerDataTable::sortHeader($logsDt, 'action', 'Action') ?></th>
                     <th>Description</th>
-                    <th>IP Address</th>
-                    <th>Timestamp</th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($logsDt, 'ip_address') ?>"><?= \Core\ServerDataTable::sortHeader($logsDt, 'ip_address', 'IP Address') ?></th>
+                    <th aria-sort="<?= \Core\ServerDataTable::ariaSort($logsDt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($logsDt, 'created_at', 'Timestamp') ?></th>
                 </tr>
             </thead>
             <tbody>
@@ -145,5 +152,6 @@
             </tbody>
         </table>
     </div>
+    <?php $dt = $logsDt; $dtLabel = 'audit entries'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </div>
 

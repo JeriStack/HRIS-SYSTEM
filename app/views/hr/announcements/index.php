@@ -201,20 +201,28 @@ dialog.ann-native-dialog::backdrop {
     </a>
     <a href="<?= url('/hr/announcements?status=Archived') ?>" class="ann-ledger-cell">
         <div class="ann-ledger-label">
-            <span>Expired / Archived</span>
+            <span>Archived</span>
             <?= icon('archive', 15) ?>
         </div>
-        <div class="ann-ledger-val"><?= (int)(($stats['expired'] ?? 0) + ($stats['archived'] ?? 0)) ?></div>
+        <div class="ann-ledger-val"><?= (int)($stats['archived'] ?? 0) ?></div>
+        <?php if ((int)($stats['expired'] ?? 0) > 0): ?>
+            <div style="font-size: 0.72rem; color: var(--color-text-muted); margin-top: 0.15rem;"><?= (int)$stats['expired'] ?> expired</div>
+        <?php endif; ?>
     </a>
 </section>
 
+<?php $dt = $dt ?? []; ?>
+<div data-server-datatable="hr-announcements">
 <!-- Filter & Search Bar -->
 <div class="card" style="margin-bottom: 1.25rem;">
     <div class="card-body" style="padding: 1rem 1.25rem;">
-        <form method="GET" action="<?= url('/hr/announcements') ?>" class="ann-filter-grid" aria-label="Filter announcements">
+        <form method="GET" action="<?= url('/hr/announcements') ?>" class="ann-filter-grid" data-dt-form aria-label="Filter announcements">
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div class="form-group" style="margin: 0;">
                 <label class="form-label" for="annFilterSearch" style="font-size: 0.75rem;">Search</label>
-                <input type="search" id="annFilterSearch" name="search" class="form-control" value="<?= e($filters['search'] ?? '') ?>" placeholder="Title, content, or category...">
+                <input type="search" id="annFilterSearch" name="search" class="form-control" value="<?= e($filters['search'] ?? '') ?>" data-dt-search placeholder="Title, content, or category...">
             </div>
             <div class="form-group" style="margin: 0;">
                 <label class="form-label" for="annFilterCategory" style="font-size: 0.75rem;">Category</label>
@@ -264,7 +272,7 @@ dialog.ann-native-dialog::backdrop {
             </div>
             <div style="display: flex; gap: 0.45rem;">
                 <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-                <a href="<?= url('/hr/announcements') ?>" class="btn btn-secondary btn-sm">Reset</a>
+                <a href="<?= url('/hr/announcements') ?>" data-dt-link class="btn btn-secondary btn-sm">Reset</a>
             </div>
         </form>
     </div>
@@ -418,22 +426,9 @@ dialog.ann-native-dialog::backdrop {
             </table>
         </div>
 
-        <?php if (($pagination['total_pages'] ?? 1) > 1): ?>
-            <div class="card-footer" style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.25rem; border-top: 1px solid var(--color-border);">
-                <span class="tabular-nums" style="font-size: 0.8125rem; color: var(--color-text-muted);">
-                    Page <?= (int)$pagination['page'] ?> of <?= (int)$pagination['total_pages'] ?>
-                </span>
-                <div style="display: flex; gap: 0.4rem;">
-                    <?php if ((int)$pagination['page'] > 1): ?>
-                        <a href="<?= e($buildPageUrl((int)$pagination['page'] - 1)) ?>" class="btn btn-secondary btn-sm">Previous</a>
-                    <?php endif; ?>
-                    <?php if ((int)$pagination['page'] < (int)$pagination['total_pages']): ?>
-                        <a href="<?= e($buildPageUrl((int)$pagination['page'] + 1)) ?>" class="btn btn-secondary btn-sm">Next</a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        <?php endif; ?>
+        <?php $dtLabel = 'announcements'; require __DIR__ . '/../../partials/datatable_pagination.php'; ?>
     <?php endif; ?>
+</div>
 </div>
 
 <!-- Native Confirmation Dialog (Modern Web Guidance `dialog` compliant) -->
@@ -472,21 +467,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    document.querySelectorAll('.js-ann-confirm-action').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            if (!dialog || !form) return;
-            form.action = btn.getAttribute('data-action-url') || '';
-            if (titleEl) titleEl.textContent = btn.getAttribute('data-action-title') || 'Confirm Action';
-            if (descEl) descEl.textContent = btn.getAttribute('data-action-desc') || '';
-            if (submitBtn) {
-                submitBtn.textContent = btn.getAttribute('data-action-btn') || 'Confirm';
-                var variant = btn.getAttribute('data-action-variant') || 'primary';
-                submitBtn.className = 'btn ' + (variant === 'danger' ? 'btn-danger' : 'btn-primary');
-            }
-            if (typeof dialog.showModal === 'function') {
-                dialog.showModal();
-            }
-        });
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('.js-ann-confirm-action');
+        if (!btn || !dialog || !form) return;
+        form.action = btn.getAttribute('data-action-url') || '';
+        if (titleEl) titleEl.textContent = btn.getAttribute('data-action-title') || 'Confirm Action';
+        if (descEl) descEl.textContent = btn.getAttribute('data-action-desc') || '';
+        if (submitBtn) {
+            submitBtn.textContent = btn.getAttribute('data-action-btn') || 'Confirm';
+            var variant = btn.getAttribute('data-action-variant') || 'primary';
+            submitBtn.className = 'btn ' + (variant === 'danger' ? 'btn-danger' : 'btn-primary');
+        }
+        if (typeof dialog.showModal === 'function') {
+            dialog.showModal();
+        }
     });
 
     if (cancelBtn) cancelBtn.addEventListener('click', closeDialog);

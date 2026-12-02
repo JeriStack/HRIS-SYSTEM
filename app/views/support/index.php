@@ -90,17 +90,25 @@ $hasLinkedEmployee = !empty($hasLinkedEmployee);
     </article>
 </section>
 
-<section class="card" aria-labelledby="mySupportRequestsHeading">
+<?php $dt = $dt ?? []; ?>
+<section class="card" data-server-datatable="emp-support-tickets" aria-labelledby="mySupportRequestsHeading">
     <div class="card-header">
         <div>
             <h2 id="mySupportRequestsHeading" class="card-title">My Support Requests &amp; Complaints</h2>
             <span class="card-subtitle">Only requests submitted under your authenticated employee account appear here</span>
         </div>
-        <span class="badge badge-neutral tabular-nums"><?= count($tickets) ?> shown</span>
+        <span class="badge badge-neutral tabular-nums"><?= (int)($dt['total'] ?? count($tickets)) ?> total</span>
     </div>
 
     <search>
-        <form method="GET" action="<?= url('/support') ?>" class="support-filter-bar" aria-label="Filter my support requests">
+        <form method="GET" action="<?= url('/support') ?>" class="support-filter-bar" data-dt-form aria-label="Filter my support requests">
+            <?php if (!empty($dt['sort'])): ?>
+                <input type="hidden" name="sort" value="<?= e((string)$dt['sort']) ?>">
+                <input type="hidden" name="dir" value="<?= e((string)($dt['dir'] ?? 'desc')) ?>">
+            <?php endif; ?>
+            <?php if ((int)($dt['per_page'] ?? 10) !== (int)($dt['default_per_page'] ?? 10)): ?>
+                <input type="hidden" name="per_page" value="<?= (int)$dt['per_page'] ?>">
+            <?php endif; ?>
             <div class="support-filter-field">
                 <label for="filterSupportSearch">Search</label>
                 <input
@@ -110,6 +118,7 @@ $hasLinkedEmployee = !empty($hasLinkedEmployee);
                     class="form-control"
                     placeholder="Ticket ref (SUP-...), subject, category"
                     value="<?= e((string)$filters['search']) ?>"
+                    data-dt-search
                 >
             </div>
             <div class="support-filter-field">
@@ -156,13 +165,13 @@ $hasLinkedEmployee = !empty($hasLinkedEmployee);
                 <caption class="support-table-caption">Employee support requests and confidential workplace complaints</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Ticket Reference</th>
-                        <th scope="col">Category</th>
-                        <th scope="col">Subject</th>
-                        <th scope="col">Submitted Date</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'ticket_ref') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'ticket_ref', 'Ticket Reference') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'category') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'category', 'Category') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'subject') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'subject', 'Subject') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'created_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'created_at', 'Submitted Date') ?></th>
                         <th scope="col">Assigned Handler</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Last Updated</th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'status') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'status', 'Status') ?></th>
+                        <th scope="col" aria-sort="<?= \Core\ServerDataTable::ariaSort($dt, 'last_activity_at') ?>"><?= \Core\ServerDataTable::sortHeader($dt, 'last_activity_at', 'Last Updated') ?></th>
                         <th scope="col" class="text-right">Action</th>
                     </tr>
                 </thead>
@@ -215,4 +224,5 @@ $hasLinkedEmployee = !empty($hasLinkedEmployee);
             </table>
         <?php endif; ?>
     </div>
+    <?php $dtLabel = 'support tickets'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
 </section>

@@ -190,6 +190,31 @@ paths:
         -
           cookieAuth: []
           csrfToken: []
+    delete:
+      tags:
+        - 'Announcements Management'
+      summary: 'Delete an unpublished draft announcement'
+      operationId: 6d54ce5c0633b85e52a95abdbf88a90b
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Draft announcement deleted'
+        '400':
+          description: 'Only Draft announcements can be deleted'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          cookieAuth: []
+          csrfToken: []
   '/api/v1/announcements/{id}/publish':
     post:
       tags:
@@ -234,6 +259,32 @@ paths:
           description: 'Announcement scheduled'
         '400':
           description: 'Validation or transition error'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          cookieAuth: []
+          csrfToken: []
+  '/api/v1/announcements/{id}/cancel-schedule':
+    post:
+      tags:
+        - 'Announcements Management'
+      summary: 'Cancel scheduled publication and return announcement to Draft'
+      operationId: d1142b9faf42dbf20f06f0071a9cf86d
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Schedule cancelled'
+        '400':
+          description: 'Invalid transition'
         '403':
           description: Forbidden
         '404':
@@ -520,7 +571,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/departments:
     get:
@@ -590,7 +640,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/departments/{id}':
     get:
@@ -679,7 +728,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/employee/announcements:
     get:
@@ -976,7 +1024,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/employees/{id}':
     get:
@@ -1115,7 +1162,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/employees/{id}/deactivate':
     post:
@@ -1154,7 +1200,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/employees/{id}/reactivate':
     post:
@@ -1185,7 +1230,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/health:
     get:
@@ -1241,7 +1285,7 @@ paths:
         - 'Leave Types and Balances'
       summary: 'List active leave categories'
       description: 'Retrieves all currently active leave policy types (e.g. Vacation Leave, Sick Leave, Emergency Leave) along with default day allowances.'
-      operationId: dc588bc607f026ec4e5fc8b82d3c8798
+      operationId: 6eefd1f46cf0149247aa4649dafe75c3
       responses:
         '200':
           description: 'List of active leave types'
@@ -1327,7 +1371,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/leave-balances/my:
     get:
@@ -1440,7 +1483,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/leaves/my:
     get:
@@ -1535,7 +1577,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/leaves/{id}':
     get:
@@ -1591,7 +1632,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/hr/leaves:
     get:
@@ -1677,7 +1717,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/hr/leaves/{id}/reject':
     post:
@@ -1718,7 +1757,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/hr/leaves/{id}/request-info':
     post:
@@ -1756,7 +1794,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/leaves/{id}/respond-info':
     post:
@@ -1792,7 +1829,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/hr/leave-qualifications:
     get:
@@ -1889,7 +1925,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/api/v1/positions/{id}':
     get:
@@ -1982,7 +2017,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   '/hr/api/positions-by-department/{id}':
     get:
@@ -2114,7 +2148,6 @@ paths:
       security:
         -
           cookieAuth: []
-        -
           csrfToken: []
   /api/v1/notifications/mark-all-read:
     post:
@@ -2141,7 +2174,34 @@ paths:
       security:
         -
           cookieAuth: []
+          csrfToken: []
+  '/api/v1/notifications/{id}':
+    delete:
+      tags:
+        - 'Account and Profile'
+      summary: 'Delete a notification'
+      description: 'Permanently deletes a single notification belonging to the authenticated user.'
+      operationId: 40fa963db1a9357954b7f35f66ac61e9
+      parameters:
         -
+          name: id
+          in: path
+          description: 'Unique notification ID'
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Notification deleted'
+        '401':
+          description: 'Unauthenticated request'
+        '403':
+          description: 'CSRF verification failed'
+        '404':
+          description: 'Notification not found'
+      security:
+        -
+          cookieAuth: []
           csrfToken: []
 components:
   securitySchemes:

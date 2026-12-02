@@ -41,7 +41,7 @@ Unlike generic CRUD HR templates, NEXORA HR pairs production-grade enterprise HR
 ## Evidence on Hand
 
 - **Database Schema & Seed Data:** Authoritative relational schema and seed records in `database/schema.sql`, `database/migrations/`, and `database/seed.sql` (including sample accounts `EMP001`–`EMP007`, leave types, leave balances, and leave requests).
-- **Automated Verification Suite:** 669 PHPUnit unit, integration, and feature tests (`tests/`), PSR-12 coding standard baseline (`bin/check-phpcs-baseline.php`), and OpenAPI documentation (`docs/api/openapi.yaml`).
+- **Automated Verification Suite:** 782+ PHPUnit unit, integration, and feature tests (`tests/`), Selenium E2E browser suite (`e2e-tests/`), PSR-12 coding standard baseline (`bin/check-phpcs-baseline.php`), PHPStan Level 1, and OpenAPI 3.0 documentation (`docs/api/openapi.yaml`).
 
 ## Product Principles
 

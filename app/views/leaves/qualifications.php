@@ -3,8 +3,10 @@
  * HR Statutory Leave Qualifications & Verification Console
  * Covers Solo Parent ID (SPIC), Paternity Marriage Proof, and SIL Statutory Exclusions
  */
+use Core\ServerDataTable;
 $selectedStatus = (string)($selectedStatus ?? '');
 $selectedType = (string)($selectedType ?? '');
+$dt = $dt ?? [];
 ?>
 <div class="page-header">
     <div class="page-title-group">
@@ -57,19 +59,20 @@ $selectedType = (string)($selectedType ?? '');
             </form>
         </div>
 
-        <div class="card">
+        <div class="card" data-server-datatable="hr-leave-qualifications">
             <div class="card-header">
-                <h2 class="card-title">Employee Qualification Directory (<?= count($qualifications ?? []) ?>)</h2>
+                <h2 class="card-title">Employee Qualification Directory (<?= (int)($dt['total'] ?? count($qualifications ?? [])) ?>)</h2>
             </div>
+            <?php $dtSearchPlaceholder = 'Search employee, reference #, type, or status...'; require __DIR__ . '/../partials/datatable_toolbar.php'; ?>
             <div class="table-wrapper">
                 <table class="table table-hover">
                     <thead>
                         <tr>
-                            <th>Employee</th>
-                            <th>Qualification</th>
-                            <th>Reference #</th>
-                            <th>Validity Window</th>
-                            <th>Status</th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'employee') ?>"><?= ServerDataTable::sortHeader($dt, 'employee', 'Employee') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'qualification_type') ?>"><?= ServerDataTable::sortHeader($dt, 'qualification_type', 'Qualification') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'reference_no') ?>"><?= ServerDataTable::sortHeader($dt, 'reference_no', 'Reference #') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'valid_to') ?>"><?= ServerDataTable::sortHeader($dt, 'valid_to', 'Validity Window') ?></th>
+                            <th aria-sort="<?= ServerDataTable::ariaSort($dt, 'verification_status') ?>"><?= ServerDataTable::sortHeader($dt, 'verification_status', 'Status') ?></th>
                             <th>Action</th>
                         </tr>
                     </thead>
@@ -110,33 +113,41 @@ $selectedType = (string)($selectedType ?? '');
                                 </td>
                                 <td><span class="badge <?= $badgeCls ?>"><?= e($st) ?></span></td>
                                 <td>
-                                    <?php if ($st !== 'Verified'): ?>
-                                        <form method="POST" action="<?= url('/hr/leave-qualifications/verify') ?>" style="display: inline;">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="id" value="<?= (int)$q['id'] ?>">
-                                            <input type="hidden" name="employee_id" value="<?= (int)$q['employee_id'] ?>">
-                                            <input type="hidden" name="qualification_type" value="<?= e((string)$q['qualification_type']) ?>">
-                                            <input type="hidden" name="verification_status" value="Verified">
-                                            <input type="hidden" name="reference_no" value="<?= e((string)($q['reference_no'] ?? '')) ?>">
-                                            <input type="hidden" name="valid_from" value="<?= e((string)($q['valid_from'] ?? '')) ?>">
-                                            <input type="hidden" name="valid_to" value="<?= e((string)($q['valid_to'] ?? '')) ?>">
-                                            <input type="hidden" name="sil_exempt_override" value="<?= !empty($q['sil_exempt_override']) ? '1' : '0' ?>">
-                                            <input type="hidden" name="exclusion_reason" value="<?= e((string)($q['exclusion_reason'] ?? '')) ?>">
-                                            <button type="submit" class="btn btn-success btn-xs">Verify</button>
-                                        </form>
-                                    <?php endif; ?>
-                                    <?php if ($st === 'Verified'): ?>
-                                        <form method="POST" action="<?= url('/hr/leave-qualifications/verify') ?>" style="display: inline;">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="id" value="<?= (int)$q['id'] ?>">
-                                            <input type="hidden" name="employee_id" value="<?= (int)$q['employee_id'] ?>">
-                                            <input type="hidden" name="qualification_type" value="<?= e((string)$q['qualification_type']) ?>">
-                                            <input type="hidden" name="verification_status" value="Revoked">
-                                            <input type="hidden" name="reference_no" value="<?= e((string)($q['reference_no'] ?? '')) ?>">
-                                            <input type="hidden" name="valid_from" value="<?= e((string)($q['valid_from'] ?? '')) ?>">
-                                            <input type="hidden" name="valid_to" value="<?= e((string)($q['valid_to'] ?? '')) ?>">
-                                            <button type="submit" class="btn btn-secondary btn-xs">Revoke</button>
-                                        </form>
+                                    <?php if (can('leave_qualifications.verify')): ?>
+                                        <?php if ($st !== 'Verified'): ?>
+                                            <form method="POST" action="<?= url('/hr/leave-qualifications/verify') ?>" style="display: inline;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="id" value="<?= (int)$q['id'] ?>">
+                                                <input type="hidden" name="employee_id" value="<?= (int)$q['employee_id'] ?>">
+                                                <input type="hidden" name="qualification_type" value="<?= e((string)$q['qualification_type']) ?>">
+                                                <input type="hidden" name="verification_status" value="Verified">
+                                                <input type="hidden" name="reference_no" value="<?= e((string)($q['reference_no'] ?? '')) ?>">
+                                                <input type="hidden" name="valid_from" value="<?= e((string)($q['valid_from'] ?? '')) ?>">
+                                                <input type="hidden" name="valid_to" value="<?= e((string)($q['valid_to'] ?? '')) ?>">
+                                                <input type="hidden" name="sil_exempt_override" value="<?= !empty($q['sil_exempt_override']) ? '1' : '0' ?>">
+                                                <input type="hidden" name="exclusion_reason" value="<?= e((string)($q['exclusion_reason'] ?? '')) ?>">
+                                                <input type="hidden" name="supporting_notes" value="<?= e((string)($q['supporting_notes'] ?? '')) ?>">
+                                                <button type="submit" class="btn btn-success btn-xs">Verify</button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <?php if ($st === 'Verified'): ?>
+                                            <form method="POST" action="<?= url('/hr/leave-qualifications/verify') ?>" style="display: inline;">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="id" value="<?= (int)$q['id'] ?>">
+                                                <input type="hidden" name="employee_id" value="<?= (int)$q['employee_id'] ?>">
+                                                <input type="hidden" name="qualification_type" value="<?= e((string)$q['qualification_type']) ?>">
+                                                <input type="hidden" name="verification_status" value="Revoked">
+                                                <input type="hidden" name="reference_no" value="<?= e((string)($q['reference_no'] ?? '')) ?>">
+                                                <input type="hidden" name="valid_from" value="<?= e((string)($q['valid_from'] ?? '')) ?>">
+                                                <input type="hidden" name="valid_to" value="<?= e((string)($q['valid_to'] ?? '')) ?>">
+                                                <input type="hidden" name="sil_exempt_override" value="<?= !empty($q['sil_exempt_override']) ? '1' : '0' ?>">
+                                                <input type="hidden" name="exclusion_reason" value="<?= e((string)($q['exclusion_reason'] ?? '')) ?>">
+                                                <input type="hidden" name="supporting_notes" value="<?= e((string)($q['supporting_notes'] ?? '')) ?>">
+                                                <button type="submit" class="btn btn-secondary btn-xs">Revoke</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="badge badge-neutral">Read-Only</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -144,6 +155,7 @@ $selectedType = (string)($selectedType ?? '');
                     </tbody>
                 </table>
             </div>
+            <?php $dtLabel = 'qualifications'; require __DIR__ . '/../partials/datatable_pagination.php'; ?>
         </div>
     </div>
 
@@ -171,6 +183,9 @@ $selectedType = (string)($selectedType ?? '');
                         <option value="solo_parent_spic">Solo Parent ID (SPIC - RA 11861)</option>
                         <option value="paternity_marriage">Paternity Marriage Proof (RA 8187)</option>
                         <option value="sil_exclusion">SIL Exclusion Override (Labor Code Art. 95)</option>
+                        <option value="maternity_eligibility">Maternity Record (RA 11210)</option>
+                        <option value="slw_eligibility">SLW Qualification (RA 9710)</option>
+                        <option value="vawc_protection">VAWC Protection Order (RA 9262)</option>
                     </select>
                 </div>
 

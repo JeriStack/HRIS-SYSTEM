@@ -8,6 +8,7 @@
 namespace App\Models;
 
 use Core\Model;
+use Core\ServerDataTable;
 use PDO;
 
 class Employee extends Model
@@ -96,6 +97,99 @@ class Employee extends Model
         ";
 
         return $this->fetchAll($sql, $params);
+    }
+
+    /**
+     * Server-side paginated, searchable, and sortable employee directory query.
+     *
+     * @param string|null          $search
+     * @param string|null          $status
+     * @param int|null             $deptId
+     * @param array<string, mixed> $dtState State from Core\ServerDataTable::fromRequest()
+     * @return array<string, mixed>
+     */
+    public function paginate(?string $search, ?string $status, ?int $deptId, array $dtState): array
+    {
+        $params = [];
+        $whereConditions = [];
+
+        if ($search !== null && trim($search) !== '') {
+            $searchTerm = '%' . trim($search) . '%';
+            $whereConditions[] = "(
+                e.employee_no LIKE :s1 OR
+                e.first_name LIKE :s2 OR
+                e.last_name LIKE :s3 OR
+                CONCAT(e.first_name, ' ', e.last_name) LIKE :s4 OR
+                e.email LIKE :s5 OR
+                d.department_name LIKE :s6 OR
+                p.position_name LIKE :s7
+            )";
+            $params['s1'] = $searchTerm;
+            $params['s2'] = $searchTerm;
+            $params['s3'] = $searchTerm;
+            $params['s4'] = $searchTerm;
+            $params['s5'] = $searchTerm;
+            $params['s6'] = $searchTerm;
+            $params['s7'] = $searchTerm;
+        }
+
+        if ($status !== null && in_array($status, ['Active', 'Inactive', 'Terminated'], true)) {
+            $whereConditions[] = "e.employment_status = :status";
+            $params['status'] = $status;
+        }
+
+        if ($deptId !== null && $deptId > 0) {
+            $whereConditions[] = "e.department_id = :dept_id";
+            $params['dept_id'] = $deptId;
+        }
+
+        $whereClause = !empty($whereConditions) ? 'WHERE ' . implode(' AND ', $whereConditions) : '';
+
+        $fromJoins = "
+            FROM employees e
+            LEFT JOIN departments d ON e.department_id = d.id
+            LEFT JOIN positions p ON e.position_id = p.id
+            LEFT JOIN users u ON e.id = u.employee_id
+            {$whereClause}
+        ";
+
+        $countSql = "SELECT COUNT(e.id) {$fromJoins}";
+        $dataSql = "
+            SELECT
+                e.id,
+                e.employee_no,
+                e.first_name,
+                e.middle_name,
+                e.last_name,
+                e.email,
+                e.personal_email,
+                e.phone,
+                e.address,
+                e.birth_date,
+                e.gender,
+                e.civil_status,
+                e.department_id,
+                e.position_id,
+                e.date_hired,
+                e.employment_type,
+                e.employment_status,
+                e.profile_picture,
+                e.created_at,
+                d.department_name,
+                p.position_name,
+                u.id AS user_account_id,
+                u.username AS account_username
+            {$fromJoins}
+        ";
+
+        return ServerDataTable::paginateSql(
+            $this->db,
+            $countSql,
+            $dataSql,
+            $params,
+            $dtState,
+            'e.last_name ASC, e.first_name ASC'
+        );
     }
 
     /**

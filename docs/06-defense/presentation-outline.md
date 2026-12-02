@@ -8,7 +8,7 @@
 ---
 
 ## Slide 1: Title Slide — NEXORA HR
-- **Visual Layout:** Dark Slate hero background (`public/assets/img/nexora-landing-bg.jpg`), NEXORA HR full emblem (`nexora-logo-full.png`), bold title typography.
+- **Visual Layout:** Dark Slate hero background, NEXORA HR emblem (`public/assets/img/hris-logo.png`), bold title typography.
 - **Slide Bullets:**
   - **NEXORA HR** — Enterprise Human Resource Information System & Leave Management Platform
   - *Tagline:* **People. Processes. Progress.**
@@ -97,7 +97,7 @@
 ---
 
 ## Slide 8: System Architecture
-- **Visual Layout:** High-resolution Mermaid System Architecture Diagram from `docs/02-technical/architecture/system-architecture.md`.
+- **Visual Layout:** High-resolution Mermaid System Architecture Diagram from `docs/01-core/ARCHITECTURE.md`.
 - **Slide Bullets:**
   - **Edge Tier:** Nginx reverse proxy (`:8080`) routes HTTP requests to Apache/PHP and upgrades `/ws` connections to Ratchet (`:8090`).
   - **Middleware Pipeline:** Sequential `AuthMiddleware` -> `RoleMiddleware` -> `PermissionMiddleware` -> `CsrfMiddleware`.
@@ -128,7 +128,7 @@
   - **Unified Lifecycle:** Every action flows through input validation, RBAC authorization, transactional persistence, tamper-evident audit logging, and real-time notification dispatch.
   - Zero fabricated or placeholder states; asynchronous views transition smoothly via the Skeleton Screen system.
 - **Speaker Notes:**
-  > "All system workflows are reconciled with our live codebase and documented with flowcharts in `docs/02-technical/workflows/system-workflows.md`."
+  > "All system workflows are reconciled with our live codebase and documented with flowcharts in `docs/02-technical/system-workflows.md`."
 
 ---
 
@@ -178,7 +178,7 @@
 ---
 
 ## Slide 15: Supplementary DSA Module & Complexity Analysis
-- **Visual Layout:** Empirical Benchmark Charts (`docs/screenshots/dsa/chart_search_execution_time.svg` & `chart_sorting_execution_time.svg`) + Complexity Table.
+- **Visual Layout:** Empirical Benchmark Charts (`benchmarks/results/graphs/chart_search_execution_time.svg` & `chart_sorting_execution_time.svg`) + Complexity Table.
 - **Slide Bullets:**
   - **12 Custom Implementations (`app/dsa/`):**
     - *Structures:* `ArrayStructure`, `LinkedList`, `Stack` (LIFO), `Queue` (FIFO), `HashTable` (Polynomial Chaining), `BinarySearchTree`
@@ -190,7 +190,7 @@
 ---
 
 ## Slide 16: Testing & Quality Assurance Results
-- **Visual Layout:** Verified Test Metrics Dashboard Table from `docs/04-quality-assurance/test-plan-and-results.md`.
+- **Visual Layout:** Verified Test Metrics Dashboard Table from `docs/04-quality-assurance/testing-strategy.md`.
 - **Slide Bullets:**
   - **Total Automated PHPUnit Tests:** **669 Tests** (`2,528` Assertions) — **0 Failures, 0 Errors**
   - **Static Analysis (PHPStan 2.3):** **PASS (`[OK] No errors`)**

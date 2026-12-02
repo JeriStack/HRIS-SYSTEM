@@ -61,9 +61,9 @@ class ActivityLog
      * @param array<string, mixed> $filters
      * @return array<int, array<string, mixed>>
      */
-    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0): array
+    public function getFiltered(array $filters = [], int $limit = 50, int $offset = 0, string $orderBy = 'a.id DESC'): array
     {
-        return $this->auditService->getFiltered($filters, $limit, $offset);
+        return $this->auditService->getFiltered($filters, $limit, $offset, $orderBy);
     }
 
     /**
@@ -110,10 +110,26 @@ class ActivityLog
      * Export audit trail to formula-injection safe CSV.
      *
      * @param array<string, mixed> $filters
+     * @param string               $orderBy
+     * @param array<string, mixed> $options
      */
-    public function exportCsv(array $filters = []): string
+    public function exportCsv(array $filters = [], string $orderBy = 'a.id DESC', array $options = []): string
     {
-        return $this->auditService->exportCsv($filters);
+        return $this->auditService->exportCsv($filters, $orderBy, $options);
+    }
+
+    /**
+     * Stream audit trail CSV directly to an open stream resource in bounded chunks.
+     *
+     * @param resource             $stream
+     * @param array<string, mixed> $filters
+     * @param string               $orderBy
+     * @param array<string, mixed> $options
+     * @return array{exported: int, total_matching: int, truncated: bool}
+     */
+    public function streamExportCsv($stream, array $filters = [], string $orderBy = 'a.id DESC', array $options = []): array
+    {
+        return $this->auditService->streamCsvToResource($stream, $filters, $orderBy, $options);
     }
 
     /**
