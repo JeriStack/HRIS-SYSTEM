@@ -142,23 +142,23 @@ jobs:
             scp -o StrictHostKeyChecking=yes dist/*.tar.gz "${SSH_USER}@${SSH_HOST}:${SERVER_PATH}/"
 
             ssh -o StrictHostKeyChecking=yes "${SSH_USER}@${SSH_HOST}" bash -s -- "$SERVER_PATH" <<'REMOTE_EOF'
-set -euo pipefail
-TARGET_DIR="$1"
-cd "$TARGET_DIR"
-tar -xzf hris-system-release-*.tar.gz
-rm -f hris-system-release-*.tar.gz
-find "$TARGET_DIR" -maxdepth 1 ! -name '.env' ! -name 'storage' -exec chmod go-w {} +
-mkdir -p storage/logs storage/locks storage/exports storage/uploads
-chown -R www-data:www-data storage
-chmod -R 0775 storage
-if [ -f .env ]; then chmod 600 .env; fi
-if [ -f docker/mysql/my-exporter.prod.cnf ]; then chmod 600 docker/mysql/my-exporter.prod.cnf; fi
-chmod +x scripts/deploy/*.sh scripts/backup/*.sh scripts/restore/*.sh docker/mysql/init-prod/*.sh
-docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
-docker exec hris_app php bin/migrate.php
-SMOKE_ENV=production bash scripts/deploy/smoke-test.sh http://127.0.0.1:80
-echo 'Deployment, migrations, and smoke tests completed successfully!'
-REMOTE_EOF
+          set -euo pipefail
+          TARGET_DIR="$1"
+          cd "$TARGET_DIR"
+          tar -xzf hris-system-release-*.tar.gz
+          rm -f hris-system-release-*.tar.gz
+          find "$TARGET_DIR" -maxdepth 1 ! -name '.env' ! -name 'storage' -exec chmod go-w {} +
+          mkdir -p storage/logs storage/locks storage/exports storage/uploads
+          chown -R www-data:www-data storage
+          chmod -R 0775 storage
+          if [ -f .env ]; then chmod 600 .env; fi
+          if [ -f docker/mysql/my-exporter.prod.cnf ]; then chmod 600 docker/mysql/my-exporter.prod.cnf; fi
+          chmod +x scripts/deploy/*.sh scripts/backup/*.sh scripts/restore/*.sh docker/mysql/init-prod/*.sh
+          docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+          docker exec hris_app php bin/migrate.php
+          SMOKE_ENV=production bash scripts/deploy/smoke-test.sh http://127.0.0.1:80
+          echo 'Deployment, migrations, and smoke tests completed successfully!'
+          REMOTE_EOF
 
             echo "Deployment to $SSH_HOST succeeded!"
           else
