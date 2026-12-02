@@ -142,4 +142,97 @@ class MailServiceTest extends TestCase
             putenv($prevMockEnv === false ? 'MAIL_MOCK_MODE' : "MAIL_MOCK_MODE={$prevMockEnv}");
         }
     }
+
+    public function test_brevo_api_driver_sends_expected_json_payload_and_rewrites_logo_url(): void
+    {
+        $captured = [];
+        $config = array_merge($this->testConfig, [
+            'driver'  => 'brevo',
+            'api_key' => 'xkeysib-test-secret-key',
+            'from'    => [
+                'address' => 'sender@example.com',
+                'name'    => 'NEXORA HR',
+            ],
+        ]);
+
+        $service = new class ($config, false, $captured) extends MailService {
+            /** @var array<string, mixed> */
+            private array $capturedRef;
+
+            /**
+             * @param array<string, mixed> $config
+             * @param array<string, mixed> $capturedRef
+             */
+            public function __construct(array $config, bool $mockMode, array &$capturedRef)
+            {
+                parent::__construct($config, $mockMode);
+                $this->capturedRef = &$capturedRef;
+            }
+
+            protected function postJson(string $url, array $headers, array $payload, int $timeout): array
+            {
+                $this->capturedRef = [
+                    'url'     => $url,
+                    'headers' => $headers,
+                    'payload' => $payload,
+                    'timeout' => $timeout,
+                ];
+                return ['status' => 201, 'body' => '{"messageId":"<abc@brevo>"}', 'error' => ''];
+            }
+        };
+
+        $sent = $service->sendOtpEmail('admin@example.com', 'System Admin', '654321', 5);
+
+        $this->assertTrue($sent);
+        $this->assertSame('https://api.brevo.com/v3/smtp/email', $captured['url']);
+        $this->assertContains('api-key: xkeysib-test-secret-key', $captured['headers']);
+        $this->assertSame('sender@example.com', $captured['payload']['sender']['email']);
+        $this->assertSame('admin@example.com', $captured['payload']['to'][0]['email']);
+        $this->assertStringContainsString('654321', $captured['payload']['htmlContent']);
+        $this->assertStringContainsString('654321', $captured['payload']['textContent']);
+        $this->assertStringNotContainsString('cid:hris_logo', $captured['payload']['htmlContent']);
+    }
+
+    public function test_resend_api_driver_masks_api_key_on_failure(): void
+    {
+        $config = array_merge($this->testConfig, [
+            'driver'  => 'resend',
+            'api_key' => 're_super_secret_token_12345',
+        ]);
+
+        $tempLog = tempnam(sys_get_temp_dir(), 'mail_api_err');
+        $oldLog = ini_get('error_log');
+        ini_set('error_log', $tempLog);
+
+        try {
+            $service = new class ($config, false) extends MailService {
+                protected function postJson(string $url, array $headers, array $payload, int $timeout): array
+                {
+                    return [
+                        'status' => 401,
+                        'body'   => '{"message":"Invalid key re_super_secret_token_12345"}',
+                        'error'  => '',
+                    ];
+                }
+            };
+
+            $sent = $service->sendMail('admin@example.com', 'Admin', 'Test', '<p>Hi</p>');
+
+            $this->assertFalse($sent);
+            $this->assertStringNotContainsString('re_super_secret_token_12345', (string)$service->getLastError());
+            $this->assertStringContainsString('***', (string)$service->getLastError());
+
+            if (file_exists($tempLog)) {
+                $logged = (string)file_get_contents($tempLog);
+                $this->assertStringNotContainsString('re_super_secret_token_12345', $logged);
+            }
+        } finally {
+            if ($oldLog !== false) {
+                ini_set('error_log', $oldLog);
+            }
+            if (file_exists($tempLog)) {
+                @unlink($tempLog);
+            }
+        }
+    }
 }

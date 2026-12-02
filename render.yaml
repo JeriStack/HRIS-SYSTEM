@@ -33,12 +33,9 @@ services:
         value: utf8mb4
       - key: DB_SSL_MODE
         value: required
+      # Render Free blocks outbound SMTP ports 25/465/587, so use HTTPS API ('brevo' or 'resend')
       - key: MAIL_DRIVER
-        value: smtp
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_ENCRYPTION
-        value: tls
+        value: brevo
       - key: MAIL_FROM_NAME
         value: NEXORA HR
       - key: MAIL_DEBUG
@@ -68,11 +65,7 @@ services:
         generateValue: true
       - key: PUBLIC_SUPPORT_PEPPER
         generateValue: true
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
+      - key: MAIL_API_KEY
         sync: false
       - key: MAIL_FROM_ADDRESS
         sync: false
