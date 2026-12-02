@@ -146,4 +146,15 @@ This document maintains the official Architectural Decision Records (ADRs) gover
   * **Self-Demotion Prevention:** Active administrators cannot demote or deactivate their own session account.
 * **Consequences:** Provides robust enterprise segregation of duties, prevents privilege escalation, and enforces zero-lockout system stability.
 
+---
+
+### ADR-013: Least-Privilege Admin Governance & HR-to-Admin Support Channel
+* **Status:** `ACCEPTED` (Refines `ADR-012`)
+* **Context:** Granting `admin` unrestricted write access to HR workforce records, leave approvals, confidential RA 9262/9710 leave documents, and Employee Support complaints violates least-privilege separation of duties between IT/system administration and Human Resources operations.
+* **Decision:**
+  1. Restrict `admin` to system governance, user/role administration, security/audit monitoring, HR-to-Admin support management (`/admin/support*` with Admin-private internal notes), and read-only non-confidential workforce/leave oversight.
+  2. Enforce `$hrOnly` (`RoleMiddleware('hr')` + granular permissions) on all employee/department/position/leave mutations, confidential leave documents (`leave_confidential.view`), Announcements management, and Employee Support (`/hr/support*`).
+  3. Introduce a dedicated HR-to-Admin technical support channel (`/hr/help*` → `/admin/support*`, reference `HR-SUP-YYYY-XXXXXXXX`) backed by 6 `hr_support.*` permissions in the 69-permission registry (`core/PermissionRegistry.php`).
+* **Consequences:** Enforces strict least-privilege separation between IT governance and HR operational confidentiality while providing an auditable escalation channel from HR to Administrators.
+
 

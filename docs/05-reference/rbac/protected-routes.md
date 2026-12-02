@@ -1,111 +1,85 @@
 # Protected Routes & Endpoint Access Specifications
-## Employee HRIS & Leave Management System Using PHP, MySQL, and Data Structures & Algorithms
 
-**Document Version:** 2.0  
-**Status:** Approved Production Routing  
+**System:** NEXORA HR — Human Resource Information System  
+**Authority Source:** [`public/index.php`](../../../public/index.php) (Web + REST API v1 route definitions)
 
----
-
-## 1. Route Registry & Access Matrix
-
-All application routes, their HTTP methods, controllers, and authorization policies:
-
-### A. Public & Authentication Routes
-| Route | Method | Controller Action | Middleware Stack | Description |
-| :--- | :---: | :--- | :--- | :--- |
-| `/` | `GET` | `HomeController::index` | None | Landing Page introducing system & architecture |
-| `/health` | `GET` | `HomeController::health` | None | Health check & system status |
-| `/login` | `GET` | `AuthController::showLoginForm` | None | Authentication login view |
-| `/login` | `POST` | `AuthController::login` | `CsrfMiddleware` | Process credentials & initialize session |
-| `/logout` | `POST` | `AuthController::logout` | `AuthMiddleware`, `CsrfMiddleware` | Terminate session (State-changing) |
-| `/logout` | `GET` | `AuthController::logout` | `AuthMiddleware` | Fallback browser logout |
-| `/dashboard`| `GET` | `AuthController::dashboard` | `AuthMiddleware` | Role-directed dispatcher |
+> Rather than duplicating all 250+ individual routes by hand, this specification documents the authoritative **route groups, role boundaries, permission gates, and CSRF requirements** enforced in `public/index.php`. For full REST API v1 request/response schemas, see [`docs/api/openapi.yaml`](../../api/openapi.yaml) or Swagger UI (`/docs`).
 
 ---
 
-### B. Dedicated Administrator Routes (Administrator Only)
-| Route | Method | Controller Action | Middleware Stack | Description |
-| :--- | :---: | :--- | :--- | :--- |
-| `/admin/dashboard` | `GET` | `AdminController::dashboard` | `AuthMiddleware`, `RoleMiddleware('admin')` | System metrics, user accounts summary, audit logs |
-| `/admin/users` | `GET` | `UserController::index` | `AuthMiddleware`, `RoleMiddleware('admin')` | Directory of registered user accounts and roles |
-| `/admin/users/{id}/edit` | `GET` | `UserController::edit` | `AuthMiddleware`, `RoleMiddleware('admin')` | Edit user role and account status form |
-| `/admin/users/{id}/edit` | `POST` | `UserController::update` | `AuthMiddleware`, `RoleMiddleware('admin')`, `CsrfMiddleware` | Update user role and status (lockout-protected) |
-| `/admin/support` | `GET` | `AdminSupportController::index` | `AuthMiddleware`, `RoleMiddleware('admin')`, `PermissionMiddleware('hr_support.admin_inbox')` | Admin Support Management Inbox & live DB metrics |
-| `/admin/support/tickets/{ref}` | `GET` | `AdminSupportController::show` | `AuthMiddleware`, `RoleMiddleware('admin')`, `PermissionMiddleware('hr_support.admin_inbox')` | Ticket investigation, conversation & private internal notes |
-| `/admin/support/tickets/{ref}/assign` | `POST` | `AdminSupportController::assign` | `AuthMiddleware`, `RoleMiddleware('admin')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.admin_manage')` | Assign or reassign ticket to active Administrator |
-| `/admin/support/tickets/{ref}/triage` | `POST` | `AdminSupportController::updateTriage` | `AuthMiddleware`, `RoleMiddleware('admin')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.admin_manage')` | Update ticket priority, status, or resolution summary |
-| `/admin/support/tickets/{ref}/respond` | `POST` | `AdminSupportController::respond` | `AuthMiddleware`, `RoleMiddleware('admin')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.admin_manage')` | Post HR-visible reply, request info, or private Admin internal note |
-| `/admin/support/attachments/{id}` | `GET` | `AdminSupportController::downloadAttachment` | `AuthMiddleware`, `RoleMiddleware('admin')`, `PermissionMiddleware('hr_support.admin_inbox')` | Authorized Admin attachment download |
+## 1. Public & Authentication Routes (Unauthenticated)
+
+| Route Group | Methods | Access & Security Controls |
+| :--- | :--- | :--- |
+| `/`, `/health`, `/metrics`, `/api/v1/health` | `GET` | Public landing & operational health/Prometheus scrape endpoints |
+| `/login`, `/admin/login`, `/hr/login`, `/employee/login` | `GET`, `POST` | Role-targeted login portals; `POST` requires `CsrfMiddleware` + rate limiting |
+| `/verify-otp`, `/verify-otp/resend`, `/verify-totp` | `GET`, `POST` | Pending MFA session required; `POST` requires `CsrfMiddleware` |
+| `/forgot-password`, `/reset-password` | `GET`, `POST` | Anti-enumeration password recovery (`password_resets`); `POST` requires `CsrfMiddleware` |
+| `/auth/help`, `/auth/help/submit`, `/auth/help/status` | `GET`, `POST` | Public login assistance hub (`AUTH-YYYY-NNNNN`); `POST` requires `CsrfMiddleware` |
+| `/docs`, `/api/docs`, `/api/docs/openapi.{yaml,json}` | `GET` | Environment-gated OpenAPI / Swagger UI documentation |
+| `/logout` | **`POST` only** | Requires `AuthMiddleware` + `CsrfMiddleware` (`GET /logout` is intentionally not defined to prevent CSRF logout) |
 
 ---
 
-### C. Dedicated HR Operational & HR Support Routes (HR Role Only)
-| Route | Method | Controller Action | Middleware Stack | Description |
-| :--- | :---: | :--- | :--- | :--- |
-| `/hr/dashboard` | `GET` | `DashboardController::hrDashboard` | `AuthMiddleware`, `RoleMiddleware('hr')` | HR operational dashboard & leave overview |
-| `/hr/help` | `GET` | `HrAdminSupportController::index` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('hr_support.view_own')` | HR Help & Support Center ("My Support Tickets") |
-| `/hr/help/create` | `GET` | `HrAdminSupportController::create` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('hr_support.submit')` | Submit HR support ticket form |
-| `/hr/help/tickets` | `POST` | `HrAdminSupportController::store` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.submit')` | Create HR-to-Admin support ticket (`HR-SUP-YYYY-XXXXXXXX`) |
-| `/hr/help/tickets/{ref}` | `GET` | `HrAdminSupportController::show` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('hr_support.view_own')` | Own ticket details & public conversation (internal notes stripped) |
-| `/hr/help/tickets/{ref}/reply` | `POST` | `HrAdminSupportController::reply` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.reply_own')` | Send follow-up reply & attachments |
-| `/hr/help/tickets/{ref}/confirm-resolution` | `POST` | `HrAdminSupportController::confirmResolution` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.reply_own')` | Confirm resolution (`Resolved -> Closed`) |
-| `/hr/help/tickets/{ref}/reopen` | `POST` | `HrAdminSupportController::reopen` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('hr_support.reply_own')` | Request reopening of Resolved ticket within 14-day window |
-| `/hr/help/attachments/{id}` | `GET` | `HrAdminSupportController::downloadAttachment` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('hr_support.view_own')` | Download own non-internal attachment |
-| `/hr/announcements` | `GET` | `HrAnnouncementController::index` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('announcements.view_manage')` | HR Announcements Management list & summary metrics |
-| `/hr/announcements/create` | `GET` | `HrAnnouncementController::create` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('announcements.create')` | Create announcement form |
-| `/hr/announcements` | `POST` | `HrAnnouncementController::store` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.create')` | Store draft, schedule, or publish announcement |
-| `/hr/announcements/{id}` | `GET` | `HrAnnouncementController::show` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('announcements.view_manage')` | View announcement details, analytics & audit history |
-| `/hr/announcements/{id}/edit` | `GET` | `HrAnnouncementController::edit` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('announcements.edit')` | Edit announcement form |
-| `/hr/announcements/{id}/update` | `POST` | `HrAnnouncementController::update` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.edit')` | Update announcement details & targets |
-| `/hr/announcements/{id}/publish` | `POST` | `HrAnnouncementController::publish` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.publish')` | Immediately publish announcement |
-| `/hr/announcements/{id}/schedule` | `POST` | `HrAnnouncementController::schedule` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.schedule')` | Schedule announcement for future publication |
-| `/hr/announcements/{id}/archive` | `POST` | `HrAnnouncementController::archive` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.archive')` | Archive announcement |
-| `/hr/announcements/{id}/delete` | `POST` | `HrAnnouncementController::deleteDraft` | `AuthMiddleware`, `RoleMiddleware('hr')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.delete_draft')` | Permanently delete Draft announcement |
-| `/hr/announcements/attachments/{id}` | `GET` | `HrAnnouncementController::downloadAttachment` | `AuthMiddleware`, `RoleMiddleware('hr')`, `PermissionMiddleware('announcements.view_manage')` | Download announcement attachment |
+## 2. Authenticated Shared Routes (All Active Roles: `admin`, `hr`, `employee`)
+
+| Route Group | Middleware Pipeline | Notes |
+| :--- | :--- | :--- |
+| `/dashboard` | `AuthMiddleware` | Server-directed redirect to `/admin/dashboard`, `/hr/dashboard`, or `/employee/dashboard` |
+| `/account/security`, `/account/security/devices/*`, `/account/security/totp/*` | `AuthMiddleware` (+ `CsrfMiddleware` on `POST`) | Manage trusted devices (`nexora_td`), TOTP authenticator enrollment/recovery codes, and personal security history |
+| `/notifications`, `/notifications/unread-count`, `/notifications/{id}/read`, `/notifications/read-all` | `AuthMiddleware` (+ `CsrfMiddleware` on `POST`) | User-scoped notification center |
+| `/realtime/ticket` | `AuthMiddleware`, `CsrfMiddleware` | Issues single-use WebSocket handshake ticket for `/ws` |
 
 ---
 
-### D. Workforce & Organizational Management (Administrator & HR Access)
-| Route | Method | Controller Action | Middleware Stack | Description |
-| :--- | :---: | :--- | :--- | :--- |
-| `/hr/employees` | `GET` | `EmployeeController::index` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Employee Directory with search and filtering |
-| `/hr/employees/create` | `GET` | `EmployeeController::create` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Add new employee form |
-| `/hr/employees` | `POST` | `EmployeeController::store` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Store employee record |
-| `/hr/employees/{id}` | `GET` | `EmployeeController::show` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | View employee profile |
-| `/hr/employees/{id}/edit` | `GET` | `EmployeeController::edit` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Edit employee form |
-| `/hr/employees/{id}/edit` | `POST` | `EmployeeController::update` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Update employee record |
-| `/hr/employees/{id}/deactivate` | `POST` | `EmployeeController::deactivate` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Soft-deactivate employee |
-| `/hr/departments` | `GET` | `DepartmentController::index` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Department directory |
-| `/hr/departments/create` | `GET` | `DepartmentController::create` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Create department form |
-| `/hr/departments` | `POST` | `DepartmentController::store` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Store department record |
-| `/hr/departments/{id}/edit` | `GET` | `DepartmentController::edit` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Edit department form |
-| `/hr/departments/{id}/edit` | `POST` | `DepartmentController::update` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Update department record |
-| `/hr/positions` | `GET` | `PositionController::index` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Job position directory |
-| `/hr/positions/create` | `GET` | `PositionController::create` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Create position form |
-| `/hr/positions` | `POST` | `PositionController::store` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Store position record |
-| `/hr/positions/{id}/edit` | `GET` | `PositionController::edit` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Edit position form |
-| `/hr/positions/{id}/edit` | `POST` | `PositionController::update` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])`, `CsrfMiddleware` | Update position record |
-| `/hr/api/positions-by-department/{id}` | `GET` | `PositionController::getByDepartment` | `AuthMiddleware`, `RoleMiddleware(['admin','hr'])` | Dynamic JSON endpoint for position dropdown |
+## 3. Administrator Governance Routes (`$adminOnly`: `RoleMiddleware('admin')`)
+
+All mutating `POST` routes additionally enforce `CsrfMiddleware` (and `StepUpAuthService` for sensitive credential/role mutations):
+
+| Route Group | Permission Slug(s) | Purpose |
+| :--- | :--- | :--- |
+| `/admin/dashboard` | `roles.view` / `admin_dashboard` | System governance dashboard |
+| `/admin/users`, `/admin/users/create`, `/admin/users/{id}/*` | `users.view`, `users.create`, `users.update`, `users.deactivate` | User account provisioning, role/status governance |
+| `/admin/roles`, `/admin/roles/{id}/permissions`, `/admin/roles/audit` | `roles.view`, `roles.manage` | Dynamic RBAC permission matrix & audit log |
+| `/admin/provisioning` | `admin.provision` | Active administrators & CLI bootstrap status |
+| `/admin/support`, `/admin/support/{id}/*` | `hr_support.admin_inbox`, `hr_support.admin_manage`, `hr_support.internal_notes` | HR-to-Admin support management + private Admin internal notes |
+| `/admin/security/events`, `/admin/security/auth-settings` | `security_events.view`, `auth_settings.view`, `auth_settings.manage` | Security telemetry & auth policy controls |
+| `/admin/security/confidential-handlers` | `support.manage_handlers` | Designate/revoke HR handlers for confidential complaints |
+| `/admin/settings/*`, `/admin/system-health` | `system_settings.view/manage`, `notifications.manage`, `system_health.view` | System configuration & live runtime health probes |
 
 ---
 
-### E. Dedicated Employee Self-Service Routes (Employee Only - Ownership Enforced)
-| Route | Method | Controller Action | Middleware Stack | Description |
-| :--- | :---: | :--- | :--- | :--- |
-| `/employee/dashboard` | `GET` | `DashboardController::employeeDashboard` | `AuthMiddleware`, `RoleMiddleware('employee')` | Personal leave balances & pending requests |
-| `/employee/profile` | `GET` | `DashboardController::employeeProfile` | `AuthMiddleware`, `RoleMiddleware('employee')` | Own personal demographic and job profile |
-| `/employee/leave-balances` | `GET` | `DashboardController::employeeLeaveBalances` | `AuthMiddleware`, `RoleMiddleware('employee')` | Personal leave balance API (JSON) |
-| `/employee/leave-requests` | `GET` | `DashboardController::employeeLeaveRequests` | `AuthMiddleware`, `RoleMiddleware('employee')` | Personal leave applications history (JSON) |
-| `/employee/announcements` | `GET` | `EmployeeAnnouncementController::index` | `AuthMiddleware`, `RoleMiddleware('employee')`, `PermissionMiddleware('announcements.read')` | Targeted Employee Announcements feed |
-| `/employee/announcements/{id}` | `GET` | `EmployeeAnnouncementController::show` | `AuthMiddleware`, `RoleMiddleware('employee')`, `PermissionMiddleware('announcements.read')` | Announcement detail view (auto-records read receipt) |
-| `/employee/announcements/{id}/read` | `POST` | `EmployeeAnnouncementController::markRead` | `AuthMiddleware`, `RoleMiddleware('employee')`, `CsrfMiddleware`, `PermissionMiddleware('announcements.acknowledge')` | Record read/acknowledgment receipt |
-| `/employee/announcements/attachments/{id}` | `GET` | `EmployeeAnnouncementController::downloadAttachment` | `AuthMiddleware`, `RoleMiddleware('employee')`, `PermissionMiddleware('announcements.read')` | Authorized targeted attachment download |
+## 4. Workforce & Leave Routes (Least-Privilege `admin` Read-Only vs. `$hrOnly` Mutations)
+
+| Route Group | Read Routes (`GET`) | Mutating Routes (`POST`) |
+| :--- | :--- | :--- |
+| `/hr/dashboard` | `RoleMiddleware('hr')` | — |
+| `/hr/employees*` | `['admin', 'hr']` + `employees.view` | **`$hrOnly` (`RoleMiddleware('hr')`)** + `employees.create` / `employees.update` / `employees.deactivate` + `CsrfMiddleware` |
+| `/hr/departments*` | `['admin', 'hr']` + `departments.view` | **`$hrOnly`** + `departments.manage` + `CsrfMiddleware` |
+| `/hr/positions*` | `['admin', 'hr']` + `positions.view` | **`$hrOnly`** + `positions.manage` + `CsrfMiddleware` |
+| `/hr/correction-requests*` | `$hrOnly` + `employees.update` | **`$hrOnly`** + `employees.update` + `CsrfMiddleware` |
+| `/leaves`, `/leaves/balances`, `/leaves/calendar` | `['admin', 'hr']` + `leave.view` / `leave_balances.view` | **`$hrOnly`** + `leave.approve` / `leave.reject` / `leave.cancel` / `leave_balances.manage` + `CsrfMiddleware` |
+| `/leaves/types*`, `/leaves/policies*`, `/leaves/qualifications*` | `$hrOnly` + `leave_types.manage` / `leave_policies.manage` / `leave_qualifications.verify` | **`$hrOnly`** + corresponding manage/verify permission + `CsrfMiddleware` |
+| `/leaves/documents/{id}` | **`$hrOnly`** (or owning employee) + confidentiality check (`leave_confidential.view` for RA 9262/9710) | — (`admin` is strictly excluded from confidential leave documents) |
+| `/hr/announcements*` | `$hrOnly` + `announcements.view` / `announcements.stats_own` | **`$hrOnly`** + `announcements.create` / `edit_own` / `publish` / `schedule` / `archive` / `delete_draft` + `CsrfMiddleware` |
+| `/hr/support*` | `$hrOnly` + `support.inbox_view` (+ COI & `support.confidential_handle` for confidential cases) | **`$hrOnly`** + `support.respond` / `support.manage_status` / `support.assign` + `CsrfMiddleware` |
+| `/hr/help*` | `$hrOnly` + `hr_support.view_own` | **`$hrOnly`** + `hr_support.submit` / `hr_support.reply_own` + `CsrfMiddleware` |
+| `/reports*`, `/activity-logs*`, `/dsa*` | `['admin', 'hr']` + `reports.view/export`, `audit_logs.view`, `dsa_laboratory` | Export/filter endpoints enforce matching view/export permissions |
 
 ---
 
-## 2. Access Response Standards
+## 5. Employee Self-Service Routes (`$employeeOnly`: `RoleMiddleware('employee')`)
 
-1. **Unauthenticated Access:** Returns HTTP 302 Redirect to `/login` for HTML requests; returns HTTP 401 Unauthorized for JSON requests.
-2. **Unauthorized Role:** Returns HTTP 403 Forbidden with custom error view `app/views/errors/403.php`.
-3. **Invalid CSRF Token:** Returns HTTP 302 Redirect to `/login` with flash error for browser forms; returns HTTP 403 Forbidden for JSON requests.
-4. **Parameter Spoofing:** Returns HTTP 403 Forbidden with ownership violation notification.
+Every route enforces ownership against `$_SESSION['user']['employee_id']` / `user_id`; cross-employee access returns `HTTP 403`:
+- `/employee/dashboard` (`employee_dashboard`)
+- `/employee/profile`, `/employee/profile/avatar*`, `/employee/profile/contact`, `/employee/profile/emergency-contact*`, `/employee/profile/correction-requests*` (`profile.view_own` + `CsrfMiddleware` on `POST`)
+- `/employee/leave-balances`, `/employee/leave-requests`, `/employee/leave-history`, `/leaves/create`, `/leaves/store`, `/leaves/{id}/cancel` (`leave_balances.view_own`, `leave.view_own`, `leave.file_own`, `leave.cancel_own`)
+- `/employee/announcements*` (`announcements.feed`)
+- `/support`, `/support/create`, `/support/{id}*` (`support.view_own`, `support.create`, `support.reply_own`)
+
+---
+
+## 6. REST API v1 Routes (`/api/v1/*`)
+
+All `/api/v1/*` endpoints (49 OpenAPI paths) enforce identical `AuthMiddleware`, `RoleMiddleware`, `PermissionMiddleware`, and `CsrfMiddleware` guards, returning JSON `401`/`403`/`419` envelopes on failure:
+- Auth (`/api/v1/auth/*`), Profile (`/api/v1/profile`), Employees (`/api/v1/employees*`), Departments (`/api/v1/departments*`), Positions (`/api/v1/positions*`), Leaves & HR Balances (`/api/v1/leaves*`, `/api/v1/hr/leave-balances*`), Announcements (`/api/v1/announcements*`, `/api/v1/employee/announcements*`), Notifications (`/api/v1/notifications*`), and Reports (`/api/v1/reports/*`).

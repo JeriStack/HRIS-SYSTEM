@@ -186,7 +186,7 @@ class AccountSecurityController extends Controller
             'totpHasPendingEnrollment' => $totpHasPendingEnrollment,
             'totpSetupPreview'         => is_array($totpSetupPreview) ? $totpSetupPreview : null,
             'csrfToken'                => csrf_token(),
-        ], 'app');
+        ], 'hr');
     }
 
     /**

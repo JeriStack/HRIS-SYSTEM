@@ -9,10 +9,10 @@ Options -Indexes -MultiViews
     RewriteEngine On
 
     # Prevent direct access to sensitive internal directories
-    RewriteRule ^(app|core|config|database|scratch|docs)/ - [F,L]
+    RewriteRule ^(app|core|config|database|docs|bin|scripts|tests|e2e-tests|benchmarks|backups|terraform|storage|vendor|docker)/ - [F,L]
 
     # Prevent direct access to sensitive files
-    RewriteRule ^(\.env|\.git|\.github|composer\.(json|lock)|package(-lock)?\.json) - [F,L]
+    RewriteRule ^(\.env|\.git|\.github|\.agent|\.impeccable|\.jira|composer\.(json|lock)|phpunit\.xml|phpstan.*\.neon|phpcs.*\.(xml\.dist|json)|Makefile|Dockerfile|docker-compose.*\.yml) - [F,L]
 
     # Forward any non-public request to public/
     RewriteCond %{REQUEST_URI} !^/public/

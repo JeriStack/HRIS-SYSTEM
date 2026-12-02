@@ -1,6 +1,6 @@
 # HRIS-SYSTEM: Automated Leave Accrual & Annual Allocation Operations
 
-**Document:** `docs/devops/leave-accrual-operations.md`  
+**Document:** `docs/03-operations/devops/leave-accrual-operations.md`  
 **Tool:** `bin/accrue-leave.php`  
 **Target:** Annual and Monthly Leave Quota Allocation  
 **Status:** Production Standard  

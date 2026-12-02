@@ -1,6 +1,6 @@
 # HRIS-SYSTEM: Production VPS Host Provisioning & Hardening Guide
 
-**Document:** `docs/devops/vps-provisioning.md`  
+**Document:** `docs/03-operations/devops/vps-provisioning.md`  
 **Target OS:** Ubuntu 24.04 LTS (Noble Numbat)  
 **Hardware Specifications:** 2 vCPUs, 4 GB RAM, 80 GB SSD  
 **Architecture:** Linux VPS -> Docker Engine -> Nginx Reverse Proxy -> PHP 8.5 / Apache -> MySQL 8.0  

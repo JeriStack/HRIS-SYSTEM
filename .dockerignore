@@ -14,11 +14,20 @@ scratch/
 .DS_Store
 Thumbs.db
 
-# Documentation build and agent files
+# Documentation build, agent skills, and non-runtime docs (keep docs/api/ for Swagger UI)
 .agents/
 .agent/
+.kiro/
+.jira/
 .impeccable/
-docs/_build/
+docs/*
+!docs/api/
+README.md
+DESIGN.md
+PRODUCT.md
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+SECURITY.md
 
 # Secrets and environment files: runtime values come from Compose `environment:`
 # (or a bind-mounted .env in development), never from the image
@@ -29,10 +38,13 @@ docs/_build/
 terraform/
 backups/
 
-# Local tooling, caches and runtime output not needed in the image
+# Local tooling, tests, benchmarks, caches and runtime output not needed in the image
+tests/
+benchmarks/
 e2e-tests/
 .vscode/
 .phpunit.cache/
 .phpcs.cache
+.phpstan.cache/
 storage/logs/*
 !storage/logs/.gitkeep

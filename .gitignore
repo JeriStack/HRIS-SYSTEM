@@ -73,9 +73,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Public Uploads (preserve directory via .gitkeep)
-public/uploads/*
-!public/uploads/.gitkeep
+# Storage Uploads (preserve directory guards via .gitkeep and .htaccess)
+storage/uploads/*/*
+!storage/uploads/*/.gitkeep
+!storage/uploads/*/.htaccess
 
 
 # ==============================================================================
@@ -104,3 +105,4 @@ terraform.rc
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 .impeccable/live/inject-journal.json
+.impeccable/critique/

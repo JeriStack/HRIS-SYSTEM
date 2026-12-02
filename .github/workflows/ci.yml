@@ -295,14 +295,15 @@ jobs:
 
       - name: Run TFLint on Terraform configurations
         run: |
+          TFLINT_CONFIG="$(pwd)/.tflint.hcl"
           echo "Initializing TFLint plugins..."
-          tflint --init
+          tflint --config="$TFLINT_CONFIG" --init
           echo "Running TFLint on root module..."
-          tflint --chdir=terraform
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform
           echo "Running TFLint on dev environment..."
-          tflint --chdir=terraform/environments/dev
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform/environments/dev
           echo "Running TFLint on prod environment..."
-          tflint --chdir=terraform/environments/prod
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform/environments/prod
           echo "TFLint checks completed successfully!"
 
   docker-build:

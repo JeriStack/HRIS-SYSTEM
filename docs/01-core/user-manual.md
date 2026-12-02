@@ -176,7 +176,7 @@
   1. Open **Reports & Analytics** (`/reports`), filter by date range, department, or leave status, and click **Export CSV** (`/reports/export`) to download a spreadsheet-safe CSV report.
   2. Open **Audit Trail** (`/activity-logs`) to filter security and operational events and verify SHA-256 hash-chain integrity.
   3. Open **DSA Laboratory** (`/dsa`) to run Searching, Sorting, Stack, Queue, Linked List, Hash Table, and Binary Search Tree demonstrations on live HRIS data.
-- **Screenshot Reference:** `docs/screenshots/reports/hr-reports.png`, `docs/screenshots/dsa/dsa-visualizer.png`
+- **Visual Evidence:** See [`docs/screenshots/README.md`](../screenshots/README.md) and [`benchmarks/results/graphs/`](../../benchmarks/results/graphs/).
 
 ### 3.6 Help & Support Center for Reporting Issues to Administrators (`/hr/help`)
 - **Purpose:** Report technical errors, login/access issues, leave/employee module defects, or data discrepancies directly to System Administrators, track own submitted tickets, reply with supporting screenshots, confirm resolution, or request reopening.

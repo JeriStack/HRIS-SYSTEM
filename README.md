@@ -73,9 +73,9 @@
       </td>
     </tr>
     <tr>
-      <td align="center"><strong><a href="docs/01-core/DESIGN.md">DESIGN.md</a></strong></td>
+      <td align="center"><strong><a href="DESIGN.md">DESIGN.md</a></strong></td>
       <td align="justify">
-        <strong>Modern &amp; Responsive UI/UX Design Guidelines:</strong> Establishes NEXORA HR's <em>Executive Ledger</em> visual language (aligned with root <a href="DESIGN.md"><code>DESIGN.md</code></a>), featuring Mobile-First 6-tier breakpoints (<code>320px</code>–<code>1536px+</code>), Cobalt Authority &amp; Slate tokens, Light Mode default with calibrated Dark Mode parity, <code>4px</code> spacing increments, fluid <code>clamp()</code> typography, <code>44×44px</code> touch targets, 3-record dashboard previews, collapsed-by-default <code>&lt;details&gt;</code> disclosures, and WCAG 2.2 AA accessibility compliance.
+        <strong>Modern &amp; Responsive UI/UX Design Guidelines:</strong> Establishes NEXORA HR's <em>Executive Ledger</em> visual language at the repository root (paired with <a href="PRODUCT.md"><code>PRODUCT.md</code></a>), featuring Mobile-First 6-tier breakpoints (<code>320px</code>–<code>1536px+</code>), Cobalt Authority &amp; Slate tokens, Light Mode default with calibrated Dark Mode parity, <code>4px</code> spacing increments, fluid <code>clamp()</code> typography, <code>44×44px</code> touch targets, 3-record dashboard previews, collapsed-by-default <code>&lt;details&gt;</code> disclosures, and WCAG 2.2 AA accessibility compliance.
       </td>
     </tr>
     <tr>
@@ -111,7 +111,7 @@
 <ul>
   <li>
     <p align="justify">
-      🏛️ <strong><a href="docs/02-technical/system-architecture.md">System Architecture &amp; Components</a></strong> (<code>docs/02-technical/system-architecture.md</code>): Details the verified multi-container Docker topology, 4-tier MVC and Clean/DDD bounded contexts (<code>Leave</code>, <code>Announcement</code>), Anti-Corruption Layer (ACL) controller adapters, and end-to-end HTTP and WebSocket request/data flows.
+      🏛️ <strong><a href="docs/01-core/ARCHITECTURE.md">System Architecture &amp; Components</a></strong> (<code>docs/01-core/ARCHITECTURE.md</code>): Details the verified 13-service Docker topology, 4-tier MVC and Clean/DDD bounded contexts (<code>Leave</code>, <code>Announcement</code>), Server-Side DataTables, Cron Scheduler, Queue Worker, and end-to-end HTTP and WebSocket request/data flows.
     </p>
   </li>
   <li>
@@ -131,7 +131,7 @@
   </li>
   <li>
     <p align="justify">
-      🔒 <strong><a href="docs/02-technical/security/security-architecture.md">Security &amp; Authentication Architecture</a></strong> (<code>docs/02-technical/security/</code>): Covers primary Bcrypt authentication, <a href="docs/02-technical/security/authentication-and-mfa-security.md">Email OTP &amp; RFC 6238 TOTP MFA</a>, HMAC-SHA256 rotating trusted-device cookies, anti-enumeration password recovery, session security fingerprinting, CSRF synchronization, and statutory confidentiality masking (RA 9262 VAWC &amp; RA 9710 SLW).
+      🔒 <strong><a href="docs/02-technical/security/security-architecture.md">Security, Authentication &amp; MFA Architecture</a></strong> (<code>docs/02-technical/security/security-architecture.md</code>): Covers primary Bcrypt authentication, 5-minute HMAC-SHA256 peppered Email OTP &amp; RFC 6238 TOTP MFA, Smart OTP rotating trusted-device cookies, anti-enumeration password recovery, session security fingerprinting, CSRF synchronization, and statutory confidentiality masking (RA 9262 VAWC &amp; RA 9710 SLW).
     </p>
   </li>
   <li>
@@ -146,7 +146,7 @@
   </li>
   <li>
     <p align="justify">
-      🧪 <strong><a href="docs/04-quality-assurance/test-plan-and-results.md">Quality Assurance, Testing Strategy &amp; Audit Reports</a></strong> (<code>docs/04-quality-assurance/</code>): Covers <code>772</code> PHPUnit tests (<code>4,106</code> assertions), <code>45</code> Selenium E2E browser tests, PHPStan static analysis, PSR-12 coding standard enforcement, the <a href="docs/04-quality-assurance/testing-strategy.md">Testing Strategy Guide</a>, and the <a href="docs/04-quality-assurance/functional-audit-report.md">Full-System Functional Audit Report</a>.
+      🧪 <strong><a href="docs/04-quality-assurance/testing-strategy.md">Quality Assurance, Testing Strategy &amp; Audit Reports</a></strong> (<code>docs/04-quality-assurance/</code>): Covers <code>782+</code> PHPUnit tests, Selenium E2E browser tests, PHPStan static analysis, PSR-12 coding standard enforcement, the <a href="docs/04-quality-assurance/testing-strategy.md">Testing Strategy &amp; Suite Map</a>, and the <a href="docs/04-quality-assurance/functional-audit-report.md">Full-System Functional Audit Report</a>.
     </p>
   </li>
   <li>
@@ -320,22 +320,22 @@ HRIS-SYSTEM/
 │   └── migrations/                             # Idempotent timestamped SQL migrations (17 migrations)
 ├── docker/                                     # Container Configs (Nginx, MySQL Init, Scheduler, Prometheus, Grafana)
 ├── docs/                                       # 6-Pillar Authoritative Documentation Hub & OpenAPI 3.0 Specs
-│   ├── 01-core/                                # PRD, ARCHITECTURE, DESIGN, RULES, TASK, MEMORY, user-manual & modules/
-│   ├── 02-technical/                           # Architecture, Database/ERD, Security, UML, Workflows, DSA & API
+│   ├── 01-core/                                # PRD, ARCHITECTURE, RULES, TASK, MEMORY, user-manual & modules/
+│   ├── 02-technical/                           # Database/ERD, Security, UML, Workflows, DSA, Skeleton & API
 │   ├── 03-operations/                          # Deployment, DevOps, Cron/Queue, Prometheus/Grafana & Troubleshooting
-│   ├── 04-quality-assurance/                   # Testing Strategy, QA Results, Performance Benchmarks & Functional Audit
+│   ├── 04-quality-assurance/                   # Testing Strategy, Performance Benchmarks & Functional Audit
 │   ├── 05-reference/                           # Domain Glossary & 69-Permission RBAC Reference Matrices
 │   ├── 06-defense/                             # Defense Guide, Q&A Bank, Demo Script & Presentation Outline
 │   ├── api/                                    # Machine-readable OpenAPI 3.0 specs (openapi.yaml, openapi.json)
-│   └── screenshots/                            # Verified Portal Captures & DSA Benchmark SVG Graphs
-├── e2e-tests/                                  # Python Selenium WebDriver E2E Suite (Page Objects, Fixtures, 45 Tests)
+│   └── screenshots/                            # Verified Portal Captures Catalog
+├── e2e-tests/                                  # Python Selenium WebDriver E2E Suite (Page Objects, Fixtures)
 ├── public/                                     # Web Server Document Root (index.php Front Controller & Static Assets)
 │   └── assets/                                 # Vanilla CSS3 Design System (css/), Progressive JS (js/) & Logos (img/)
 ├── scripts/                                    # Operational Scripts (DB Backup/Restore, Smoke Tests & Scheduled Cron Jobs)
 ├── storage/                                    # Protected Non-Public Storage (Uploads, Attachments, Logs & Task Locks)
 ├── terraform/                                  # Modular Infrastructure-as-Code (Network & Sandbox Modules, Dev/Prod Envs)
-├── tests/                                      # PHPUnit Automated Test Suite (772 Unit, Integration & Feature Tests)
-├── DESIGN.md                                   # Root Authoritative UI/UX Design Guidelines (synced w/ docs/01-core/DESIGN.md)
+├── tests/                                      # PHPUnit Automated Test Suite (782+ Unit, Integration & Feature Tests)
+├── DESIGN.md                                   # Authoritative UI/UX Design Guidelines (Root Single Source of Truth)
 ├── docker-compose.yml                          # Local 13-Container Development & Observability Orchestration
 ├── docker-compose.prod.yml                     # Hardened Production Container Orchestration
 ├── Dockerfile                                  # PHP 8.5.12 Apache Application & Worker Container Image Definition

@@ -12,7 +12,7 @@ docker/grafana/
 │   ├── datasources/
 │   │   └── prometheus.yml          # Prometheus data source configuration (UID: Prometheus)
 │   └── dashboards/
-│       └── dashboards.yml          # Dashboard provider scanning docker/grafana/dashboards/
+│       └── provider.yml            # Dashboard provider scanning docker/grafana/dashboards/
 └── dashboards/
     ├── infrastructure-overview.json # Stack and infrastructure health
     ├── database-overview.json       # MySQL engine, connection & buffer pool deep-dive
@@ -119,21 +119,31 @@ datasources:
 
 ---
 
+### Dashboard 4: MySQL Deep Dive (`mysql-deep-dive.json`)
+- **File:** `docker/grafana/dashboards/mysql-deep-dive.json`
+- **Purpose:** Extended InnoDB internals, row lock contention, temporary table creation, and query latency breakdown.
+
+### Dashboard 5: Stack Overview (`stack-overview.json`)
+- **File:** `docker/grafana/dashboards/stack-overview.json`
+- **Purpose:** Executive single-pane health view combining Nginx traffic, PHP runtime telemetry, and MySQL throughput.
+
+---
+
 ## 3. Verification & API Inspection
 
 Grafana exposes its REST API for programmatic validation:
 
 ```bash
 # 1. Search all registered dashboards
-curl.exe -s -u admin:admin http://localhost:3100/api/search | jq .
+curl -s -u admin:admin http://localhost:3100/api/search | jq .
 
 # 2. Inspect Dashboard 1 metadata
-curl.exe -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-infrastructure-overview | jq .meta
+curl -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-infrastructure-overview | jq .meta
 
 # 3. Inspect Dashboard 2 metadata
-curl.exe -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-database-overview | jq .meta
+curl -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-database-overview | jq .meta
 
 # 4. Inspect Dashboard 3 metadata
-curl.exe -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-application-overview | jq .meta
+curl -s -u admin:admin http://localhost:3100/api/dashboards/uid/hris-application-overview | jq .meta
 ```
 

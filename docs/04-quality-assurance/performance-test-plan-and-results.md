@@ -10,7 +10,7 @@
 
 ## 1. Performance Testing Objectives & Methodology
 
-The Phase 16 performance evaluation measures actual, reproducible execution latencies across NEXORA HR's core computational paths, rendering engine, and in-memory DSA operations, supplemented by database index analysis on the 18 InnoDB tables in `database/schema.sql`.
+The Phase 16 performance evaluation measures actual, reproducible execution latencies across NEXORA HR's core computational paths, rendering engine, and in-memory DSA operations, supplemented by database index analysis on the InnoDB schema in `database/schema.sql` (now 50 tables). For full $N = 10 \dots 10{,}000$ DSA scaling tables and SVG plots, see [`benchmarks/README.md`](../../benchmarks/README.md) and [`benchmark_tables.md`](../../benchmarks/results/tables/benchmark_tables.md).
 
 ### 1.1 Measurement Methodology
 - **High-Resolution Timer:** All measurements use PHP's monotonic nanosecond clock (`hrtime(true)`), converted to milliseconds (`ms`).
@@ -57,8 +57,8 @@ Every high-frequency query path in `app/models/` and `app/Infrastructure/Persist
 | **Employee Directory & Search** | `employees` | `uq_employees_emp_no (employee_no)`, `idx_employees_name (last_name, first_name)`, `idx_employees_dept (department_id)`, `idx_employees_status (employment_status)` | Prevents full-table scans when filtering by department, employment status, or sorting by name. |
 | **Leave Overlap Detection** | `leave_requests` | `idx_requests_emp_dates (employee_id, start_date, end_date)`, `idx_requests_status (status)` | Composite index covers `(employee_id, start_date, end_date)` range checks during `MySqlLeaveFilingGuard` overlap validation. |
 | **Pessimistic Row Locking on Balance Deduction** | `leave_balances` | `uq_balances_emp_type_year (employee_id, leave_type_id, year)` | Unique composite index ensures `SELECT ... FOR UPDATE` locks only the single target balance row rather than gap-locking the entire table. |
-| **WebSocket Outbox Polling** | `realtime_outbox` | `idx_realtime_outbox_available (delivered_at, available_at, locked_at)` | Allows the Ratchet WebSocket poller (`PdoRealtimeStore`) to claim undelivered events in $< 1\text{ ms}$. |
-| **Background Queue Worker Leasing** | `jobs` | `idx_jobs_queue_available (queue, reserved_at, available_at)` | Enables `QueueWorker` to lease ready jobs without scanning completed or future-scheduled rows. |
+| **WebSocket Outbox Polling** | `outbox_events` | `idx_outbox_status_available` | Allows the Ratchet WebSocket poller (`PdoRealtimeStore`) and notification worker to claim undelivered events in $< 1\text{ ms}$. |
+| **Background Queue Worker Leasing** | `queue_jobs` | `idx_queue_jobs_claim` | Enables `QueueWorker` (`FOR UPDATE SKIP LOCKED`) to lease ready jobs without scanning completed or future-scheduled rows. |
 | **Audit Trail Filtering & Hash Chain** | `activity_logs` | `idx_logs_created (created_at)`, `idx_logs_category (category)`, `idx_logs_user_action (user_id, action)`, `idx_logs_entity (entity_type, entity_id)` | Accelerates security event filtering and hash-chain verification queries. |
 
 ---
