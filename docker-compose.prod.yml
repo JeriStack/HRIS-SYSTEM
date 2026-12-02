@@ -70,15 +70,23 @@ services:
       # Required: OTP hashing pepper (>= 32 random chars). Only the variable reference lives
       # here; the value must be set in the server-side .env next to this file.
       OTP_PEPPER_SECRET: "${OTP_PEPPER_SECRET:?OTP_PEPPER_SECRET must be set in the production .env}"
-      # Optional dedicated AES-256-GCM key for TOTP secrets (falls back to domain-separated OTP_PEPPER_SECRET)
+      # Optional dedicated peppers/keys (fall back to domain-separated OTP_PEPPER_SECRET when unset)
       TOTP_ENCRYPTION_KEY: "${TOTP_ENCRYPTION_KEY:-}"
-      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
+      TRUSTED_DEVICE_PEPPER: "${TRUSTED_DEVICE_PEPPER:-}"
+      TRUSTED_DEVICE_COOKIE_NAME: "${TRUSTED_DEVICE_COOKIE_NAME:-nexora_td}"
+      TRUSTED_DEVICE_LIFETIME_DAYS: "${TRUSTED_DEVICE_LIFETIME_DAYS:-30}"
+      TRUSTED_DEVICE_MAX_PER_USER: "${TRUSTED_DEVICE_MAX_PER_USER:-5}"
+      PASSWORD_RESET_PEPPER: "${PASSWORD_RESET_PEPPER:-}"
+      PUBLIC_SUPPORT_PEPPER: "${PUBLIC_SUPPORT_PEPPER:-}"
+      METRICS_SCRAPE_TOKEN: "${METRICS_SCRAPE_TOKEN:-}"
+      METRICS_ALLOWED_IPS: "${METRICS_ALLOWED_IPS:-127.0.0.1/32,::1/128,172.16.0.0/12,10.0.0.0/8}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}"
       SESSION_ABSOLUTE_LIFETIME: "${SESSION_ABSOLUTE_LIFETIME:-43200}"
       STEP_UP_WINDOW: "${STEP_UP_WINDOW:-900}"
       LOGIN_RATE_LIMIT_MAX_ACCOUNT: "${LOGIN_RATE_LIMIT_MAX_ACCOUNT:-5}"
       LOGIN_RATE_LIMIT_MAX_IP: "${LOGIN_RATE_LIMIT_MAX_IP:-15}"
       LOGIN_RATE_LIMIT_WINDOW: "${LOGIN_RATE_LIMIT_WINDOW:-900}"
-      BASE_URL: "${BASE_URL:-https://hris.example.com}"
+      BASE_URL: "${BASE_URL:?BASE_URL must be set to your canonical HTTPS URL in the production .env}"
       TIMEZONE: "${TIMEZONE:-Asia/Manila}"
       SESSION_LIFETIME: "${SESSION_LIFETIME:-1800}"
       DB_DRIVER: mysql
@@ -89,22 +97,25 @@ services:
       DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in the production .env}"
       DB_CHARSET: utf8mb4
       MAIL_DRIVER: "${MAIL_DRIVER:-smtp}"
-      SMTP_HOST: "${SMTP_HOST:-smtp.gmail.com}"
+      SMTP_HOST: "${SMTP_HOST:?SMTP_HOST must be set in the production .env}"
       SMTP_PORT: "${SMTP_PORT:-587}"
       SMTP_ENCRYPTION: "${SMTP_ENCRYPTION:-tls}"
-      SMTP_USERNAME: "${SMTP_USERNAME}"
-      SMTP_PASSWORD: "${SMTP_PASSWORD}"
-      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS}"
-      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-HRIS System}"
+      SMTP_USERNAME: "${SMTP_USERNAME:?SMTP_USERNAME must be set in the production .env}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:?SMTP_PASSWORD must be set in the production .env}"
+      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:?MAIL_FROM_ADDRESS must be set in the production .env}"
+      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-NEXORA HR}"
       MAIL_TIMEOUT: "${MAIL_TIMEOUT:-15}"
       MAIL_DEBUG: 0
       WS_ENABLED: "true"
       WS_PORT: 8090
       WS_PATH: /ws
-      WS_PUBLIC_URL: "${WS_PUBLIC_URL:-wss://hris.example.com/ws}"
+      WS_PUBLIC_URL: "${WS_PUBLIC_URL:?WS_PUBLIC_URL must be set to wss://<your-domain>/ws in the production .env}"
       WS_TICKET_TTL: 30
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./docker/php/php.prod.ini:/usr/local/etc/php/conf.d/custom-php.ini:ro
+      - hris_storage:/var/www/html/storage
     depends_on:
       db:
         condition: service_healthy
@@ -140,7 +151,7 @@ services:
       - "8090"
     environment:
       APP_ENV: production
-      BASE_URL: "${BASE_URL:-https://hris.example.com}"
+      BASE_URL: "${BASE_URL:?BASE_URL must be set in the production .env}"
       TIMEZONE: "${TIMEZONE:-Asia/Manila}"
       SESSION_LIFETIME: "${SESSION_LIFETIME:-1800}"
       DB_DRIVER: mysql
@@ -154,13 +165,17 @@ services:
       WS_LISTEN_HOST: 0.0.0.0
       WS_PORT: 8090
       WS_PATH: /ws
-      WS_ALLOWED_ORIGINS: "${WS_ALLOWED_ORIGINS:-https://hris.example.com}"
-      WS_TRUSTED_PROXIES: "${WS_TRUSTED_PROXIES:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
+      WS_ALLOWED_ORIGINS: "${WS_ALLOWED_ORIGINS:?WS_ALLOWED_ORIGINS must be set in the production .env}"
+      WS_TRUSTED_PROXIES: "${WS_TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}"
       WS_MAX_CONNECTIONS: "${WS_MAX_CONNECTIONS:-1000}"
       WS_MAX_CONNECTIONS_PER_USER: "${WS_MAX_CONNECTIONS_PER_USER:-5}"
       WS_MAX_CONNECTIONS_PER_IP: "${WS_MAX_CONNECTIONS_PER_IP:-25}"
       WS_MAX_MESSAGE_BYTES: "${WS_MAX_MESSAGE_BYTES:-4096}"
       WS_LOG_LEVEL: "${WS_LOG_LEVEL:-info}"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./docker/php/php.prod.ini:/usr/local/etc/php/conf.d/custom-php.ini:ro
     depends_on:
       db:
         condition: service_healthy
@@ -191,7 +206,8 @@ services:
     environment:
       APP_NAME: "${APP_NAME:-NEXORA HR}"
       APP_ENV: production
-      BASE_URL: "${BASE_URL:-https://hris.example.com}"
+      OTP_PEPPER_SECRET: "${OTP_PEPPER_SECRET:?OTP_PEPPER_SECRET must be set in the production .env}"
+      BASE_URL: "${BASE_URL:?BASE_URL must be set in the production .env}"
       TIMEZONE: "${TIMEZONE:-Asia/Manila}"
       DB_DRIVER: mysql
       DB_HOST: db
@@ -201,15 +217,18 @@ services:
       DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in the production .env}"
       DB_CHARSET: utf8mb4
       MAIL_DRIVER: "${MAIL_DRIVER:-smtp}"
-      SMTP_HOST: "${SMTP_HOST:-smtp.gmail.com}"
+      SMTP_HOST: "${SMTP_HOST:?SMTP_HOST must be set in the production .env}"
       SMTP_PORT: "${SMTP_PORT:-587}"
       SMTP_ENCRYPTION: "${SMTP_ENCRYPTION:-tls}"
-      SMTP_USERNAME: "${SMTP_USERNAME}"
-      SMTP_PASSWORD: "${SMTP_PASSWORD}"
-      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS}"
-      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-HRIS System}"
+      SMTP_USERNAME: "${SMTP_USERNAME:?SMTP_USERNAME must be set in the production .env}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:?SMTP_PASSWORD must be set in the production .env}"
+      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:?MAIL_FROM_ADDRESS must be set in the production .env}"
+      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-NEXORA HR}"
+    security_opt:
+      - no-new-privileges:true
     volumes:
-      - .:/var/www/html
+      - ./docker/php/php.prod.ini:/usr/local/etc/php/conf.d/custom-php.ini:ro
+      - hris_storage:/var/www/html/storage
     depends_on:
       db:
         condition: service_healthy
@@ -234,7 +253,8 @@ services:
     environment:
       APP_NAME: "${APP_NAME:-NEXORA HR}"
       APP_ENV: production
-      BASE_URL: "${BASE_URL:-https://hris.example.com}"
+      OTP_PEPPER_SECRET: "${OTP_PEPPER_SECRET:?OTP_PEPPER_SECRET must be set in the production .env}"
+      BASE_URL: "${BASE_URL:?BASE_URL must be set in the production .env}"
       TIMEZONE: "${TIMEZONE:-Asia/Manila}"
       DB_DRIVER: mysql
       DB_HOST: db
@@ -244,15 +264,18 @@ services:
       DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in the production .env}"
       DB_CHARSET: utf8mb4
       MAIL_DRIVER: "${MAIL_DRIVER:-smtp}"
-      SMTP_HOST: "${SMTP_HOST:-smtp.gmail.com}"
+      SMTP_HOST: "${SMTP_HOST:?SMTP_HOST must be set in the production .env}"
       SMTP_PORT: "${SMTP_PORT:-587}"
       SMTP_ENCRYPTION: "${SMTP_ENCRYPTION:-tls}"
-      SMTP_USERNAME: "${SMTP_USERNAME}"
-      SMTP_PASSWORD: "${SMTP_PASSWORD}"
-      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS}"
-      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-HRIS System}"
+      SMTP_USERNAME: "${SMTP_USERNAME:?SMTP_USERNAME must be set in the production .env}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:?SMTP_PASSWORD must be set in the production .env}"
+      MAIL_FROM_ADDRESS: "${MAIL_FROM_ADDRESS:?MAIL_FROM_ADDRESS must be set in the production .env}"
+      MAIL_FROM_NAME: "${MAIL_FROM_NAME:-NEXORA HR}"
+    security_opt:
+      - no-new-privileges:true
     volumes:
-      - .:/var/www/html
+      - ./docker/php/php.prod.ini:/usr/local/etc/php/conf.d/custom-php.ini:ro
+      - hris_storage:/var/www/html/storage
     depends_on:
       db:
         condition: service_healthy
@@ -289,13 +312,16 @@ services:
       MYSQL_DATABASE: "${DB_DATABASE:-hris_db}"
       MYSQL_USER: "${DB_USERNAME:-hris_prod_user}"
       MYSQL_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD must be set in the production .env}"
+      MYSQL_EXPORTER_PASSWORD: "${MYSQL_EXPORTER_PASSWORD:?MYSQL_EXPORTER_PASSWORD must be set in the production .env}"
     expose:
       - "3306"
     volumes:
       - db_data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+      # Production mounts ONLY canonical schema + env-driven exporter bootstrap (NEVER demo 02-seed.sql!)
+      - ./docker/mysql/init/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./docker/mysql/init-prod/03-create-exporter.sh:/docker-entrypoint-initdb.d/03-create-exporter.sh:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h localhost -u root --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -337,7 +363,8 @@ services:
     command:
       - --config.my-cnf=/etc/.my.cnf
     volumes:
-      - ./docker/mysql/my-exporter.cnf:/etc/.my.cnf:ro
+      # Create docker/mysql/my-exporter.prod.cnf (git-ignored, chmod 600) from my-exporter.prod.cnf.example
+      - ./docker/mysql/my-exporter.prod.cnf:/etc/.my.cnf:ro
     depends_on:
       db:
         condition: service_healthy
@@ -432,6 +459,9 @@ services:
 volumes:
   db_data:
     name: hris_db_data
+    driver: local
+  hris_storage:
+    name: hris_storage_data
     driver: local
   prometheus_data:
     name: hris_prometheus_data

@@ -600,17 +600,23 @@ class PublicAuthSupportService
 
     private function resolvePepper(): string
     {
+        $appEnv = strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production')));
+        $isProduction = !in_array($appEnv, ['development', 'local', 'testing'], true);
+
         foreach (['PUBLIC_SUPPORT_PEPPER', 'PASSWORD_RESET_PEPPER', 'TRUSTED_DEVICE_PEPPER', 'OTP_PEPPER_SECRET', 'APP_KEY'] as $key) {
             $val = getenv($key);
             if ($val === false || trim($val) === '') {
                 $val = $_ENV[$key] ?? '';
             }
-            if (is_string($val) && trim($val) !== '') {
-                return trim($val);
+            if (is_string($val)) {
+                $trimmed = trim($val);
+                if ($trimmed !== '' && (!$isProduction || strlen($trimmed) >= 16)) {
+                    return $trimmed;
+                }
             }
         }
 
-        if (strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'development'))) === 'production') {
+        if ($isProduction) {
             throw new \RuntimeException('Missing required PUBLIC_SUPPORT_PEPPER / OTP_PEPPER_SECRET in production.');
         }
 

@@ -120,9 +120,14 @@ if (PHP_SAPI !== 'cli') {
 
 // 4.5 Emit Standard Defensive HTTP Security Headers for Web Requests
 if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header_remove('X-Powered-By');
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=(), usb=()');
+    if (function_exists('is_https_request') && is_https_request()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
 }
 
 // 5. Initialize Secure Session Lifecycle

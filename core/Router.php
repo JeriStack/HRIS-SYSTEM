@@ -145,24 +145,33 @@ class Router
 
             if ($origin !== '') {
                 // Relaxed localhost CORS only for explicit non-production environments
-                $isLocalDev = in_array(config('config.app_env', 'production'), ['development', 'local', 'testing'], true);
+                $appEnv = strtolower((string)config('config.app_env', 'production'));
+                $isLocalDev = in_array($appEnv, ['development', 'local', 'testing'], true);
                 if ($isLocalDev && preg_match('#^https?://(localhost|127\.0\.0\.1)(:\d+)?$#i', $origin)) {
                     $allowOrigin = true;
                 } else {
-                    $baseUrl = getenv('BASE_URL') ?: 'http://localhost:8080';
-                    $parsedBase = parse_url($baseUrl, PHP_URL_HOST);
-                    $parsedOrigin = parse_url($origin, PHP_URL_HOST);
-                    if ($parsedBase && $parsedOrigin && strcasecmp($parsedBase, $parsedOrigin) === 0) {
+                    $baseUrl = trim((string)(getenv('BASE_URL') ?: ($_ENV['BASE_URL'] ?? '')));
+                    if ($baseUrl === '' && $isLocalDev) {
+                        $baseUrl = 'http://localhost:8080';
+                    }
+                    $normalizedBase = self::normalizeOrigin($baseUrl);
+                    $normalizedOrigin = self::normalizeOrigin($origin);
+                    if (
+                        $normalizedBase !== null
+                        && $normalizedOrigin !== null
+                        && $normalizedBase === $normalizedOrigin
+                    ) {
                         $allowOrigin = true;
                     }
                 }
 
                 if ($allowOrigin) {
                     header("Access-Control-Allow-Origin: {$origin}");
-                    header("Access-Control-Allow-Credentials: true");
-                    header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS");
-                    header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token, Accept, Origin");
-                    header("Access-Control-Max-Age: 86400");
+                    header('Vary: Origin');
+                    header('Access-Control-Allow-Credentials: true');
+                    header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS');
+                    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token, Accept, Origin');
+                    header('Access-Control-Max-Age: 86400');
                 }
             }
 
@@ -311,5 +320,27 @@ class Router
         </body>
         </html>
         <?php
+    }
+
+    /**
+     * Normalize an HTTP(S) URL or Origin header to canonical scheme://host[:port].
+     */
+    private static function normalizeOrigin(string $url): ?string
+    {
+        $parts = parse_url(trim($url));
+        if (!is_array($parts)) {
+            return null;
+        }
+
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        $host = strtolower((string)($parts['host'] ?? ''));
+        if (($scheme !== 'http' && $scheme !== 'https') || $host === '') {
+            return null;
+        }
+
+        $port = isset($parts['port']) ? (int)$parts['port'] : null;
+        $isDefaultPort = ($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443);
+
+        return $scheme . '://' . $host . ($port !== null && !$isDefaultPort ? ':' . $port : '');
     }
 }

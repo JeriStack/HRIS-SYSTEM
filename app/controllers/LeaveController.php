@@ -257,14 +257,18 @@ class LeaveController extends Controller
         }
 
         $path = (string)$res['path'];
-        $disposition = !empty($_GET['download']) ? 'attachment' : 'inline';
-        $safeFilename = str_replace('"', '', (string)$res['download_name']);
+        $mime = (string)$res['mime'];
+        $inlineAllowed = !empty($_GET['inline']) && in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true);
+        $disposition = $inlineAllowed ? 'inline' : 'attachment';
+        $safeFilename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)$res['download_name']);
+        $safeFilename = ($safeFilename !== null && $safeFilename !== '') ? $safeFilename : 'document';
 
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
-        header('Content-Type: ' . (string)$res['mime']);
+        header('Content-Type: ' . $mime);
         header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: sandbox; default-src 'none'");
         header('Content-Disposition: ' . $disposition . '; filename="' . $safeFilename . '"');
         header('Content-Length: ' . (string)filesize($path));
         header('Cache-Control: private, no-store, max-age=0');

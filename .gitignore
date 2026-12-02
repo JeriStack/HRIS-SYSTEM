@@ -10,14 +10,34 @@
 !.env.docker.example
 !.env.production.example
 config/*.local.php
+docker/mysql/my-exporter.prod.cnf
+docker-compose.override.yml
 
-# Server & Application Logs
+# Private Keys, Certificates & Keystores (NEVER commit)
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+
+# Server & Application Logs & Runtime Ephemeral Storage
 *.log
 error_log
 storage/logs/*
 !storage/logs/.gitkeep
+storage/exports/*
+!storage/exports/.gitkeep
+storage/locks/*
+!storage/locks/.gitkeep
 
-# Temporary & Cache Files
+# Temporary, Cache & Database Dump Files
 *.tmp
 *.bak
 *.swp
@@ -29,6 +49,8 @@ storage/logs/*
 .tflint.d/
 backups/
 *.sql.gz
+dump*.sql
+backup*.sql
 cookies*.txt
 
 # Operating System Files
@@ -73,9 +95,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Public Uploads (preserve directory via .gitkeep)
-public/uploads/*
-!public/uploads/.gitkeep
+# Storage Uploads (preserve directory guards via .gitkeep and .htaccess)
+storage/uploads/*/*
+!storage/uploads/*/.gitkeep
+!storage/uploads/*/.htaccess
 
 
 # ==============================================================================
@@ -104,3 +127,4 @@ terraform.rc
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 .impeccable/live/inject-journal.json
+.impeccable/critique/

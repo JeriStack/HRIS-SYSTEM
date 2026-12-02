@@ -265,11 +265,6 @@ try {
     $router->get('/employee/leave-requests', [DashboardController::class, 'employeeLeaveRequests'], [AuthMiddleware::class, $employeeOnly]);
     $router->get('/employee/leave-history', [DashboardController::class, 'employeeLeaveRequests'], [AuthMiddleware::class, $employeeOnly]);
 
-    // Static Prototype Reference
-    $router->get('/prototype', function () {
-        redirect('prototype/index.html');
-    });
-
     // =========================================================================
     // Swagger UI & OpenAPI Specification Routes (Environment Gated)
     // =========================================================================

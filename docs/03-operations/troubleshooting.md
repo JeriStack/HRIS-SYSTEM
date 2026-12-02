@@ -99,7 +99,7 @@ docker compose logs db --tail=50
      ```
   3. Inspect Nginx proxy logs for WebSocket upgrade failures:
      ```bash
-     docker compose logs web | grep ws
+     docker compose logs nginx | grep ws
      ```
 
 #### Issue: Notifications Inserted but Not Appearing in Browser
@@ -127,4 +127,40 @@ docker compose logs db --tail=50
      ```
   2. Ensure method names use `camelCaps` (e.g., `testMyFeature()`).
   3. Re-run verification: `php bin/check-phpcs-baseline.php`.
+
+---
+
+### 2.5 Observability, Prometheus & Grafana Issues
+
+#### Issue: Prometheus Target Shows `DOWN`
+* **Diagnostics:**
+  1. Check container status & network attachment (`hris_network`):
+     ```bash
+     docker compose ps
+     docker inspect <container_name> --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}'
+     ```
+  2. Probe internal target reachability directly from Prometheus:
+     ```bash
+     docker exec hris_prometheus wget -qO- http://<target_hostname>:<target_port>/metrics
+     ```
+* **Resolution:** Restart the affected container (`docker compose restart <service>`) and confirm it joins `hris_network` in `docker-compose.yml`.
+
+#### Issue: `/metrics` Returns HTTP 404 or 500
+* **Cause:** Route missing in `public/index.php` or unhandled database error in `HomeController::metrics()`.
+* **Resolution:** Verify `$router->get('/metrics', [HomeController::class, 'metrics']);` is registered outside auth middleware and inspect `docker compose logs --tail=50 app`.
+
+#### Issue: Grafana Shows "Data source not found"
+* **Cause:** Provisioned datasource `uid` mismatch (`uid: Prometheus` expected) or `version` not incremented after editing `docker/grafana/provisioning/datasources/prometheus.yml`.
+* **Resolution:** Verify `curl -s -u admin:admin http://localhost:3100/api/datasources`, ensure `uid: Prometheus` and incremented `version`, then run `docker compose restart grafana`.
+
+#### Issue: Nginx or MySQL Exporter Fails
+* **Nginx Exporter (`nginx-exporter:9113`):** Nginx serves `/stub_status` on internal port **8082** (`docker/nginx/default.conf`), not port 80. Verify inside the container:
+  ```bash
+  docker exec hris_nginx wget -qO- http://127.0.0.1:8082/stub_status
+  ```
+* **MySQL Exporter (`mysqld-exporter:9104`):** Uses least-privilege credentials mounted via `./docker/mysql/my-exporter.cnf` (`--config.my-cnf=/etc/.my.cnf`) provisioned by `docker/mysql/init/03-create-exporter.sql`. Check `docker compose logs --tail=30 mysqld-exporter` if authentication fails.
+
+#### Issue: Grafana Panels Show "No Data"
+* **Cause:** `rate(...[1m])` queries require at least two 15-second scrape samples after restart, or container clock drift.
+* **Resolution:** Wait 30–60 seconds after container start, verify `docker exec hris_prometheus date`, and test the PromQL expression at `http://localhost:9090/graph`.
 

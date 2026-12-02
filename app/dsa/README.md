@@ -30,9 +30,10 @@ app/dsa/
 │   └── RecursionHelper.php     # Recursive tree traversals, height, factorial, and Fibonacci helpers
 ├── arrays/
 │   └── ArrayUtils.php          # Shared comparator, null-last ordering, and sorted-input verifier
-└── documentation/
-    └── complexity.md           # Formal time/space complexity matrices and architectural policies
+└── benchmarks/                 # Dataset generator, instrumented algorithms & SVG reporter
 ```
+
+> For formal Big-O complexity matrices, balancing/duplicate policies, and algorithmic flowcharts, see [`docs/02-technical/dsa-documentation.md`](../../docs/02-technical/dsa-documentation.md).
 
 ---
 

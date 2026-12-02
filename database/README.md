@@ -49,7 +49,7 @@ C:\xampp\mysql\bin\mysql.exe -u root hris_db -e "SHOW TABLES;"
 
 ## 3. Seed Accounts & Credentials
 
-The seed data creates development-only user accounts with pre-hashed BCRYPT credentials. The system has exactly two roles, `hr` and `employee`, and sign-in uses the account email.
+The seed data creates development-only user accounts with pre-hashed BCRYPT credentials. The system enforces a least-privilege three-role RBAC model (`admin`, `hr`, `employee`); `hr` and `employee` demo accounts are seeded below, while initial `admin` accounts are provisioned exclusively via CLI (`php bin/create_admin_user.php`). Sign-in uses the account email.
 
 | Username | Email | Role | Linked Employee | Password (Development Only) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -84,8 +84,7 @@ $env:DB_DATABASE = "hris_test"; php bin/migrate.php; Remove-Item Env:DB_DATABASE
 
 ## 4a. Schema Sources and Migrations
 
-- **Canonical schema:** `database/schema.sql` (the full 22-table structure) plus `database/migrations/*.sql`.
-  Includes `employee_emergency_contacts`, `employment_history`, and `profile_correction_requests` added by `2026_11_15_enhance_employee_profiles.sql`.
+- **Canonical schema:** `database/schema.sql` (the full **50-table** InnoDB schema) plus 17 ordered migrations in `database/migrations/*.sql`. See [`docs/02-technical/database/database-schema.md`](../docs/02-technical/database/database-schema.md).
 - **Docker first boot:** `docker/mysql/init/01-schema.sql` and `02-seed.sql` are generated copies of
   `database/schema.sql` and `database/seed.sql` with a `USE hris_db;` header. They run only when the
   MySQL volume is empty. Edit the canonical files, then regenerate the copies so the content below the

@@ -26,8 +26,9 @@ RUN docker-php-ext-install -j"$(nproc)" \
 # Copy custom PHP configuration
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/custom-php.ini
 
-# Set working directory
+# Set working directory and bake application source (respecting .dockerignore)
 WORKDIR /var/www/html
+COPY . /var/www/html
 
 # Copy crontab and entrypoint script
 COPY docker/scheduler/crontab /etc/cron.d/hris-scheduler

@@ -1,113 +1,81 @@
-# NEXORA HR — Testing Strategy & Quality Assurance
+# NEXORA HR — Testing Strategy, Suite Map & Quality Assurance
 
-**Project:** NEXORA HR  
+**Project:** NEXORA HR — Human Resource Information System  
 **Tagline:** People. Processes. Progress.  
-**Version:** 3.2  
-**Status:** Authoritative Testing Reference  
-**Date:** November 2026 (ADR-012 Three-Role Verification)  
-**Document Owner:** Quality Assurance & Backend Engineering Team  
+**Status:** Authoritative QA & Verification Reference  
+**Last Updated:** December 2026
+
+> For micro-benchmark latency percentiles and InnoDB index analysis, see [performance-test-plan-and-results.md](performance-test-plan-and-results.md) and [benchmarks/README.md](../../benchmarks/README.md). For the Selenium E2E harness guide, see [e2e-tests/README.md](../../e2e-tests/README.md). For CI workflow details, see [ci-linting-automation.md](../03-operations/devops/ci-linting-automation.md).
 
 ---
 
-## 1. Quality Engineering Philosophy & Metrics
+## 1. Four-Layer Verification Architecture
 
-NEXORA HR maintains rigorous quality gates ensuring zero regressions across authentication, leave balance calculations, role-based authorization, and real-time WebSocket communications.
+NEXORA HR enforces automated quality gates across four layers before code merges:
 
-### Verified Test Metrics (Live Baseline)
-* **Total Automated Tests:** **764 tests** (761 passing, 3 live WebSocket E2E tests skipped unless `WS_E2E_URL` is configured)
-* **Total Assertions:** **4,078 assertions**
-* **Failures & Errors:** **0 failures, 0 errors (100% pass rate)**
-* **Code Style:** **PSR-12 compliant (230 active legacy issues within 259 baseline limit; 0 new violations)**
-* **End-to-End Automation:** Selenium E2E suite covering full browser user journeys (`e2e-tests/tests/test_announcements_module.py`).
-
----
-
-## 2. Test Suite Organization
-
-```
-tests/
-├── Feature/                          # High-Level HTTP & Workflow Tests
-│   ├── AdminRoleRbacTest.php         # Three-role matrix, admin governance, lockout guards
-│   ├── AuthWorkflowTest.php          # Login, OTP verification, session establishment
-│   ├── DashboardEmployeeUpdateRealtimeTest.php # Live profile sync & WebSocket auto-reload
-│   ├── EmployeeManagementTest.php    # Workforce CRUD, deactivation, status validation
-│   ├── LeaveFilingAndApprovalTest.php# End-to-end leave lifecycle & status transitions
-│   └── RbacRouteProtectionTest.php   # Fail-closed middleware & ownership enforcement
-├── Integration/                      # Database & Subsystem Integration Tests
-│   ├── DatabaseTransactionTest.php   # ACID rollback behavior on simulated transport failures
-│   ├── LeavePessimisticLockTest.php  # Concurrent row-locking (SELECT ... FOR UPDATE) simulation
-│   ├── OutboxWorkerIntegrationTest.php # Transactional Outbox event polling & dispatch
-│   └── MigrationRunnerTest.php       # SQL migration execution & idempotency
-└── Unit/                             # Isolated Component & Algorithmic Tests
-    ├── DsaMergeSortTest.php          # Algorithmic sorting of employee workforce datasets
-    ├── DsaBinarySearchTest.php       # Fast logarithmic employee record lookup
-    ├── RealtimePolicyTest.php        # Role-based WebSocket payload filtering & PII stripping
-    ├── EmailOtpServiceTest.php       # 6-digit cryptographic OTP generation & expiration
-    └── SessionFingerprintTest.php    # Session security fingerprint generation & verification
-```
+1. **Static Analysis & Coding Standards (`composer lint`):**
+   - **PHP Syntax Lint (`php -l`):** Zero parse errors across all source and test files.
+   - **PSR-12 Baseline Gate (`php bin/check-phpcs-baseline.php`):** Enforces PSR-12 style with zero new violations permitted beyond `phpcs-baseline.json` (`230` active vs. `259` ceiling).
+   - **PHPStan Level 1 (`vendor/bin/phpstan analyse --memory-limit=1G`):** Zero new static type/call errors beyond `phpstan-baseline.neon`.
+   - **Dependency & Infra Linters (`.github/workflows/ci.yml`):** `composer audit`, `actionlint`, `terraform fmt`/`validate`, `tflint`, `hadolint`, Docker Buildx, and Trivy container scanning.
+2. **Unit Test Suite (`tests/Unit/`):** Isolated domain entities, Clean Architecture use cases, RBAC & security services, server-side datatable engine, skeleton rendering, and all custom DSA structures/algorithms.
+3. **Integration Test Suite (`tests/Integration/`):** Live InnoDB concurrency/pessimistic locking (`SELECT ... FOR UPDATE`), real-time outbox persistence, and HRIS-integrated DSA services.
+4. **Feature & E2E Suites (`tests/Feature/` & `e2e-tests/`):** End-to-end HTTP/controller workflows, 3-role dynamic RBAC, MFA/Smart OTP, REST API v1, audit trail integrity, queue/cron workers, and Python/Selenium browser automation.
 
 ---
 
-## 3. Running Automated Tests
+## 2. Verified Functional Coverage Matrix (`tests/`)
 
-### 3.1 PHPUnit Test Suite
-Execute the entire test suite from the repository root:
+| Functional Area | Verified Test Suite Files | Key Invariants Tested |
+| :--- | :--- | :--- |
+| **Authentication, MFA & Smart OTP** | `tests/Feature/AuthenticationTest.php`, `OtpAuthenticationTest.php`, `SmartOtpAuthenticationTest.php`, `AuthSecurityHardeningTest.php`, `tests/Unit/EmailOtpTest.php`, `tests/Unit/Security/TotpServiceTest.php`, `TrustedDeviceServiceTest.php` | Bcrypt verify, HMAC-SHA256 peppered 5-min OTP, RFC 6238 TOTP (`AES-256-GCM`), `nexora_td` trusted device rotation/revocation, live `auth_fingerprint`, 30m idle & 12h absolute timeouts |
+| **Public Help & Password Recovery** | `tests/Feature/PublicAuthSupportAndRecoveryTest.php`, `tests/Unit/Security/PasswordRecoveryServiceTest.php` | Anti-enumeration password reset tokens (`password_resets`), pre-login auth assistance tickets (`AUTH-YYYY-NNNNN`) |
+| **3-Role RBAC & Governance** | `tests/Feature/AdminRoleRbacTest.php`, `DynamicRbacTest.php`, `AuthorizationTest.php`, `tests/Unit/SystemAuditFixesTest.php`, `SystemWorkflowAuditFixesTest.php` | 69-permission registry across `admin`/`hr`/`employee`, least-privilege Admin boundaries, last-active-Admin protection, Step-Up Auth, instant cache invalidation |
+| **Employees, Departments & Profiles** | `tests/Feature/EmployeeAndReportIntegrityTest.php`, `EmployeeProfileEnhancementWorkflowTest.php`, `tests/Unit/EmployeeValidationTest.php`, `EmployeeValidatorSanitizeTest.php`, `EmployeeProfileEnhancementTest.php` | Uniqueness checks, sanitization, referential deletion guards, profile correction requests, avatar security |
+| **Philippine Leave Management** | `tests/Feature/LeaveFilingIntegrityTest.php`, `LeaveApprovalTest.php`, `LeaveBalanceAdjustmentTest.php`, `PhilippineLeaveWorkflowTest.php`, `tests/Integration/TransactionSafeLeaveApprovalTest.php`, `tests/Unit/Domain/Leave/*`, `tests/Unit/Application/Leave/*`, `tests/Unit/Leave/PhilippineLeavePolicyTest.php`, `tests/Unit/LeaveAccrualTest.php`, `LeaveBalanceTest.php` | Statutory PH leaves (RA 11210/8972/9262/9710, SIL), business-day counting, overlap checks, `SELECT ... FOR UPDATE` pessimistic locking, segregation of duties, cancellation balance restoration |
+| **Announcements Management (DDD)** | `tests/Feature/AnnouncementRbacAndSecurityTest.php`, `tests/Unit/Domain/Announcements/*`, `tests/Unit/Application/Announcements/*` | Targeted audience visibility, scheduled publish & expiry lifecycle, acknowledgements, attachment security |
+| **Employee & HR-to-Admin Support** | `tests/Feature/SupportWorkflowTest.php`, `HrSupportLifecycleAndSecurityTest.php`, `tests/Unit/SupportAttachmentSecurityTest.php`, `HrSupportAccessUnitTest.php` | Employee-to-HR tickets & confidential complaints (COI exclusions), HR-to-Admin tickets (`HR-SUP-*`), private Admin notes, non-webroot attachment access control |
+| **Audit Trail & CSV Export** | `tests/Feature/AuditTrailTest.php`, `SecurityAuditTest.php` | SHA-256 hash chain, recursive secret redaction, streaming RFC 4180 CSV export, spreadsheet formula-injection neutralization |
+| **Real-Time WebSockets & Outbox** | `tests/Feature/RealtimeEndToEndTest.php`, `DashboardEmployeeUpdateRealtimeTest.php`, `tests/Integration/RealtimeDatabaseTest.php`, `tests/Unit/Realtime/*`, `tests/Unit/Outbox/TransactionalOutboxUnitTest.php` | Single-use ticket handshake, origin allowlist, role/owner channel isolation, transactional `outbox_events` relay |
+| **Queue Worker, Cron & Migrations** | `tests/Feature/QueueWorkerTest.php`, `CronSchedulerTest.php`, `MigrationRunnerTest.php`, `tests/Unit/Database/InitSchemaParityTest.php` | `FOR UPDATE SKIP LOCKED` claims, exponential backoff, `failed_jobs` archival, `TaskLock` overlap guard, Docker init vs. canonical schema parity |
+| **REST API v1, DataTables & UI** | `tests/Feature/ApiEndpointsTest.php`, `tests/Unit/ServerDataTableTest.php`, `tests/Unit/SkeletonRendererTest.php` | JSON envelopes, OpenAPI specs, server-side pagination/search/sorting allowlists, accessible SSR/CSR skeleton rendering |
+| **Custom DSA & Benchmarks** | `tests/Unit/DSA/*.php`, `tests/Unit/DSA/Benchmarks/*.php`, `tests/Integration/DSA/*.php` | All 6 data structures, 7 algorithms, `RecursionHelper`, execution tracer, benchmark harness |
+| **Selenium Browser E2E Suite** | `e2e-tests/tests/test_*.py` (12 test modules) | Live Chromium/Brave login, OTP, dashboards, CRUD, leave approvals, support, announcements, RBAC access checks |
+
+---
+
+## 3. Running Tests Locally
+
+### Prepare Isolated Test Database (`hris_test`)
+Integration and feature suites connect to `hris_test` (never production `hris_db`). When no live MySQL socket is available, database-dependent tests safely mark themselves skipped (`markTestSkipped()`).
+
 ```bash
-# Run all 600 tests
-./vendor/bin/phpunit
-
-# Run a specific test directory
-./vendor/bin/phpunit tests/Feature
-
-# Run a single targeted test class
-./vendor/bin/phpunit tests/Feature/DashboardEmployeeUpdateRealtimeTest.php
-
-# Run with testdox format for readable output
-./vendor/bin/phpunit --testdox
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS hris_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -u root hris_test < database/schema.sql
 ```
 
-### 3.2 Code Style & Quality Gate
-Verify that no new PSR-12 violations have been introduced against the project baseline:
+### Execute PHPUnit, Linters & E2E Suites
 ```bash
-php bin/check-phpcs-baseline.php
-```
-*Current baseline count:* 235 active legacy issues (baseline allows up to 259). Commits must introduce **0 new violations**.
+# Full PHPUnit suite (782+ tests)
+vendor/bin/phpunit
 
-### 3.3 End-to-End Browser Automation (Selenium)
-The repository contains an automated E2E test suite written in Python with Selenium, targeting Chromium/Brave:
-```bash
-cd e2e-tests
-pip install -r requirements.txt
-pytest -v
+# Run by suite
+vendor/bin/phpunit --testsuite Unit
+vendor/bin/phpunit --testsuite Integration
+vendor/bin/phpunit --testsuite Feature
+
+# Run coding standard baseline & PHPStan Level 1
+composer lint
+
+# Run Python/Selenium E2E suite (see e2e-tests/README.md for setup)
+make e2e
 ```
+*(In CI `.github/workflows/ci.yml` and `unit-tests.yml`, a dedicated `mysql:8.0` service container loads `database/schema.sql` and `database/seed.sql` into `hris_test` before running the full suite with zero skips.)*
 
 ---
 
-## 4. Test Isolation & Database Fixtures
+## 4. Test Database Isolation Rules
 
-### 4.1 Strict Test Database Isolation
-* **Test Database:** All automated tests execute strictly against **`hris_test`**.
-* **Production/Dev Protection:** Tests never connect to `hris_db` or production hosts.
-* **Environment Configuration:** Handled automatically via `phpunit.xml`:
-  ```xml
-  <php>
-      <env name="APP_ENV" value="testing"/>
-      <env name="DB_DATABASE" value="hris_test"/>
-      <env name="DB_PORT" value="3307"/>
-      <env name="MAIL_MAILER" value="array"/>
-  </php>
-  ```
-
-### 4.2 Fixture Management & Transaction Rollback
-* **Rollback Isolation:** Integration test cases wrap database mutations in transactions and roll them back in `tearDown()` to leave the database clean for subsequent tests.
-* **OTP Challenge Reset:** Authentication tests utilize a dedicated OTP history reset helper before testing login flows, preventing test failures caused by 15-minute rate limit caps.
-
----
-
-## 5. Continuous Integration (CI) Quality Gates
-
-Every pull request and deployment artifact must satisfy three strict requirements before merge:
-1. `check-phpcs-baseline.php` exits with code 0 (zero new PSR-12 violations).
-2. `./vendor/bin/phpunit` completes with 100% passing tests and zero failures.
-3. Database migrations pass in dry-run mode against a clean schema.
-
+- **Schema Parity:** `tests/Unit/Database/InitSchemaParityTest.php` asserts that `docker/mysql/init/01-schema.sql` and `02-seed.sql` remain strictly synchronized with `database/schema.sql` and `database/seed.sql`.
+- **Clean State Between Tests:** Transactional test cases wrap mutations in rollbacks or clean up synthetic fixtures (including OTP throttling records in `email_otps`) so test order never affects determinism.
+- **Synthetic Data Only:** Never use real employee PII or production database dumps in test fixtures.

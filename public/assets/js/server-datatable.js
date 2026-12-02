@@ -11,6 +11,112 @@
     var activeControllers = new WeakMap();
     var debounceTimers = new WeakMap();
 
+    function safeDecodeSegment(value) {
+        try {
+            return decodeURIComponent(String(value));
+        } catch (e) {
+            return String(value);
+        }
+    }
+
+    /**
+     * Validate and normalize a URL to a safe same-origin relative path.
+     * Rejects non-HTTP(S) schemes (e.g. javascript:, data:) and cross-origin targets,
+     * and percent-encodes all dynamic path, query, and fragment components.
+     */
+    function toSafeSameOriginUrl(rawUrl) {
+        if (typeof rawUrl !== 'string' || rawUrl.trim() === '') {
+            return null;
+        }
+
+        var parsed;
+        try {
+            parsed = new URL(rawUrl, window.location.origin + window.location.pathname);
+        } catch (e) {
+            return null;
+        }
+
+        if (
+            parsed.origin !== window.location.origin ||
+            (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        ) {
+            return null;
+        }
+
+        var strippedPath = parsed.pathname.replace(/^[/\\]+/, '');
+        var encodedParts = [];
+        if (strippedPath !== '') {
+            var rawParts = strippedPath.split('/');
+            for (var i = 0; i < rawParts.length; i++) {
+                encodedParts.push(encodeURIComponent(safeDecodeSegment(rawParts[i])));
+            }
+        }
+        var encodedPath = encodedParts.join('/');
+
+        var queryPairs = [];
+        parsed.searchParams.forEach(function (value, key) {
+            queryPairs.push(encodeURIComponent(key) + '=' + encodeURIComponent(value));
+        });
+        var encodedQuery = queryPairs.length > 0 ? '?' + queryPairs.join('&') : '';
+
+        var encodedHash = '';
+        if (parsed.hash && parsed.hash.length > 1) {
+            encodedHash = '#' + encodeURIComponent(safeDecodeSegment(parsed.hash.slice(1)));
+        }
+
+        var safeRelative = '/' + encodedPath + encodedQuery + encodedHash;
+        if (safeRelative.charAt(0) !== '/' || safeRelative.charAt(1) === '/') {
+            return null;
+        }
+
+        return safeRelative;
+    }
+
+    function navigateToSameOrigin(rawUrl) {
+        var safeUrl = toSafeSameOriginUrl(rawUrl);
+        if (!safeUrl) {
+            return;
+        }
+        window.location.assign(safeUrl);
+    }
+
+    function findTableContainer(root, tableId) {
+        var nodes = root.querySelectorAll('[data-server-datatable]');
+        for (var i = 0; i < nodes.length; i++) {
+            if (nodes[i].getAttribute('data-server-datatable') === tableId) {
+                return nodes[i];
+            }
+        }
+        return null;
+    }
+
+    function findSearchInput(container, fieldName) {
+        var inputs = container.querySelectorAll('input[data-dt-search]');
+        for (var i = 0; i < inputs.length; i++) {
+            if (inputs[i].getAttribute('name') === fieldName) {
+                return inputs[i];
+            }
+        }
+        return null;
+    }
+
+    function replaceContainerContents(container, nextContainer) {
+        var fragment = document.createDocumentFragment();
+        var child = nextContainer.firstChild;
+        while (child) {
+            fragment.appendChild(document.importNode(child, true));
+            child = child.nextSibling;
+        }
+        if (typeof container.replaceChildren === 'function') {
+            container.replaceChildren(fragment);
+        } else {
+            while (container.firstChild) {
+                container.removeChild(container.firstChild);
+            }
+            container.appendChild(fragment);
+        }
+    }
+
     function buildFormUrl(form) {
         var action = form.getAttribute('action') || window.location.pathname;
         var hash = '';
@@ -30,14 +136,19 @@
         });
 
         var qs = params.toString();
-        return action + (qs ? '?' + qs : '') + hash;
+        return toSafeSameOriginUrl(action + (qs ? '?' + qs : '') + hash);
     }
 
     function swapContainer(container, targetUrl, options) {
         options = options || {};
+        var safeUrl = toSafeSameOriginUrl(targetUrl);
+        if (!safeUrl) {
+            return;
+        }
+
         var tableId = container.getAttribute('data-server-datatable');
         if (!tableId || !window.fetch || !window.DOMParser) {
-            window.location.assign(targetUrl);
+            navigateToSameOrigin(safeUrl);
             return;
         }
 
@@ -53,7 +164,7 @@
 
         container.setAttribute('aria-busy', 'true');
 
-        fetch(targetUrl, {
+        fetch(safeUrl, {
             method: 'GET',
             credentials: 'same-origin',
             headers: {
@@ -64,7 +175,7 @@
         })
             .then(function (resp) {
                 if (!resp.ok || (resp.redirected && resp.url && resp.url.indexOf('/login') !== -1)) {
-                    window.location.assign(targetUrl);
+                    navigateToSameOrigin(safeUrl);
                     return null;
                 }
                 return resp.text();
@@ -75,25 +186,25 @@
                 }
                 var parser = new DOMParser();
                 var doc = parser.parseFromString(html, 'text/html');
-                var nextContainer = doc.querySelector('[data-server-datatable="' + CSS.escape(tableId) + '"]');
+                var nextContainer = findTableContainer(doc, tableId);
                 if (!nextContainer) {
-                    window.location.assign(targetUrl);
+                    navigateToSameOrigin(safeUrl);
                     return;
                 }
 
-                container.innerHTML = nextContainer.innerHTML;
+                replaceContainerContents(container, nextContainer);
                 container.removeAttribute('aria-busy');
 
                 if (window.history && typeof window.history.replaceState === 'function') {
                     if (options.replaceState) {
-                        window.history.replaceState({ dtTableId: tableId }, '', targetUrl);
+                        window.history.replaceState({ dtTableId: tableId }, '', safeUrl);
                     } else {
-                        window.history.pushState({ dtTableId: tableId }, '', targetUrl);
+                        window.history.pushState({ dtTableId: tableId }, '', safeUrl);
                     }
                 }
 
                 if (options.refocusSearchName) {
-                    var input = container.querySelector('input[data-dt-search][name="' + CSS.escape(options.refocusSearchName) + '"]');
+                    var input = findSearchInput(container, options.refocusSearchName);
                     if (input) {
                         input.focus();
                         try {
@@ -113,7 +224,7 @@
                     return;
                 }
                 container.removeAttribute('aria-busy');
-                window.location.assign(targetUrl);
+                navigateToSameOrigin(safeUrl);
             });
     }
 
@@ -130,7 +241,7 @@
         if (!container) {
             return;
         }
-        var href = link.getAttribute('href');
+        var href = toSafeSameOriginUrl(link.getAttribute('href'));
         if (!href) {
             return;
         }
@@ -145,7 +256,7 @@
             return;
         }
         var selectedOption = select.options[select.selectedIndex];
-        var targetUrl = selectedOption ? selectedOption.getAttribute('data-url') : '';
+        var targetUrl = selectedOption ? toSafeSameOriginUrl(selectedOption.getAttribute('data-url')) : null;
         if (!targetUrl) {
             return;
         }
@@ -153,7 +264,7 @@
         if (container) {
             swapContainer(container, targetUrl, { scrollIntoView: false });
         } else {
-            window.location.assign(targetUrl);
+            navigateToSameOrigin(targetUrl);
         }
     });
 
@@ -167,8 +278,11 @@
         if (!container) {
             return;
         }
-        event.preventDefault();
         var targetUrl = buildFormUrl(form);
+        if (!targetUrl) {
+            return;
+        }
+        event.preventDefault();
         swapContainer(container, targetUrl, { scrollIntoView: false });
     });
 
@@ -189,6 +303,9 @@
         }
         var timer = window.setTimeout(function () {
             var targetUrl = buildFormUrl(form);
+            if (!targetUrl) {
+                return;
+            }
             swapContainer(container, targetUrl, {
                 replaceState: true,
                 refocusSearchName: input.getAttribute('name') || ''

@@ -6,6 +6,8 @@
 **Audit Date:** 2026-11-08  
 **Execution Lifecycle:** `Inspect → Test → Diagnose → Fix → Retest → Report`
 
+> **Historical Point-in-Time Snapshot (`2026-11-08`):** This report preserves the Phase 16 audit register (`BUG-001`–`BUG-007`) verified on branch `HRIS-56` prior to subsequent modules (Philippine Statutory Leaves, Support & Complaints, Smart OTP, Announcements, and Server-Side DataTables). For current test coverage and architecture, see [testing-strategy.md](testing-strategy.md) and [ARCHITECTURE.md](../01-core/ARCHITECTURE.md).
+
 ---
 
 ## A. Executive Summary
@@ -99,16 +101,16 @@ A full-system functional, architectural, security, database integrity, UI/UX, an
 
 ## G. Changed Files
 
-1. [`app/models/User.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/models/User.php) — Added `User::update()` for account credential updates (`BUG-001`), added `COALESCE(u.email, e.email) AS email` to `User::findByEmployeeId()` (`BUG-002`), and updated `User::create()` to populate `role_id` from `roles.slug` with safe fallback (`BUG-003`).
-2. [`app/controllers/AdminController.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/controllers/AdminController.php) — Updated `AdminController::updateAccount()` to load user via `findByIdWithAuthState()`, update credentials via `User::update()`, and refresh session `email` and `auth_fingerprint` (`BUG-001`).
-3. [`app/controllers/AuthController.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/controllers/AuthController.php) — Updated portal mismatch label mapping in `AuthController::login()` to accurately label `'admin'` as `'Admin Portal'` (`BUG-006`).
-4. [`app/controllers/LeaveController.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/controllers/LeaveController.php) — Updated `approve()`, `processNextQueue()`, `reject()`, and `cancel()` role guards to authorize both `admin` and `hr` (`BUG-004`).
-5. [`app/controllers/Api/LeaveController.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/app/controllers/Api/LeaveController.php) — Updated `show()` ownership/role guard to authorize both `admin` and `hr` (`BUG-004`).
-6. [`core/PermissionMiddleware.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/core/PermissionMiddleware.php) — Added `/api/` URI detection for JSON 401/403 error responses (`BUG-005`).
-7. [`core/AuthorizationService.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/core/AuthorizationService.php) — Simplified role validation in `AuthorizationService::can()` using `array_key_exists($role, PermissionRegistry::ROLES)` (`BUG-007`).
-8. [`core/functions.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/core/functions.php) — Removed duplicate `if (!function_exists('can'))` definition (`BUG-007`).
-9. [`tests/Unit/SystemAuditFixesTest.php`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/tests/Unit/SystemAuditFixesTest.php) — Added regression test suite covering `BUG-001` through `BUG-007`.
-10. [`docs/03-operations/audits/FULL_SYSTEM_FUNCTIONAL_AUDIT.md`](file:///c:/xampp/htdocs/GitHub_Clone_File_Projects/HRIS-SYSTEM/docs/03-operations/audits/FULL_SYSTEM_FUNCTIONAL_AUDIT.md) — Created comprehensive system audit report.
+1. [`app/models/User.php`](../../app/models/User.php) — Added `User::update()` for account credential updates (`BUG-001`), added `COALESCE(u.email, e.email) AS email` to `User::findByEmployeeId()` (`BUG-002`), and updated `User::create()` to populate `role_id` from `roles.slug` with safe fallback (`BUG-003`).
+2. [`app/controllers/AdminController.php`](../../app/controllers/AdminController.php) — Updated `AdminController::updateAccount()` to load user via `findByIdWithAuthState()`, update credentials via `User::update()`, and refresh session `email` and `auth_fingerprint` (`BUG-001`).
+3. [`app/controllers/AuthController.php`](../../app/controllers/AuthController.php) — Updated portal mismatch label mapping in `AuthController::login()` to accurately label `'admin'` as `'Admin Portal'` (`BUG-006`).
+4. [`app/controllers/LeaveController.php`](../../app/controllers/LeaveController.php) — Updated `approve()`, `processNextQueue()`, `reject()`, and `cancel()` role guards to authorize both `admin` and `hr` (`BUG-004`).
+5. [`app/controllers/Api/LeaveController.php`](../../app/controllers/Api/LeaveController.php) — Updated `show()` ownership/role guard to authorize both `admin` and `hr` (`BUG-004`).
+6. [`core/PermissionMiddleware.php`](../../core/PermissionMiddleware.php) — Added `/api/` URI detection for JSON 401/403 error responses (`BUG-005`).
+7. [`core/AuthorizationService.php`](../../core/AuthorizationService.php) — Simplified role validation in `AuthorizationService::can()` using `array_key_exists($role, PermissionRegistry::ROLES)` (`BUG-007`).
+8. [`core/functions.php`](../../core/functions.php) — Removed duplicate `if (!function_exists('can'))` definition (`BUG-007`).
+9. [`tests/Unit/SystemAuditFixesTest.php`](../../tests/Unit/SystemAuditFixesTest.php) — Added regression test suite covering `BUG-001` through `BUG-007`.
+10. [`docs/04-quality-assurance/functional-audit-report.md`](functional-audit-report.md) — Created comprehensive system audit report.
 
 ---
 

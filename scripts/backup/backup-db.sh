@@ -46,15 +46,14 @@ if [ -z "${MYSQL_ROOT_PASSWORD}" ]; then
     exit 1
 fi
 
-# Execute transaction-consistent dump
+# Execute transaction-consistent dump (pass password via MYSQL_PWD, never CLI args)
 echo "[$(date -u +"%Y-%m-%d %H:%M:%SZ")] Streaming compressed dump to ${BACKUP_FILE}..."
-docker exec "${DB_CONTAINER}" mysqldump \
+docker exec -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" "${DB_CONTAINER}" mysqldump \
     --single-transaction \
     --quick \
     --routines \
     --triggers \
     -u root \
-    -p"${MYSQL_ROOT_PASSWORD}" \
     "${DB_NAME}" | gzip -c > "${BACKUP_FILE}"
 
 # Verify file existence and non-zero size

@@ -1,6 +1,6 @@
 # HRIS-SYSTEM: Backup, Restore & Disaster Recovery Standard
 
-**Document:** `docs/devops/backup-and-recovery.md`  
+**Document:** `docs/03-operations/devops/backup-and-recovery.md`  
 **Target System:** MySQL 8.0 InnoDB on Linux VPS  
 **RPO (Recovery Point Objective):** <= 1 Hour  
 **RTO (Recovery Time Objective):** <= 30 Minutes  

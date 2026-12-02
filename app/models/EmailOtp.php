@@ -46,8 +46,17 @@ class EmailOtp extends Model
         if ($secret === false || $secret === '') {
             $secret = $_ENV['OTP_PEPPER_SECRET'] ?? '';
         }
-        $secret = (string)$secret;
-        return strlen($secret) >= 16 ? $secret : null;
+        $secret = trim((string)$secret);
+        if (strlen($secret) >= 16) {
+            return $secret;
+        }
+
+        $appEnv = strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production')));
+        if (!in_array($appEnv, ['development', 'local', 'testing'], true)) {
+            throw new \RuntimeException('OTP_PEPPER_SECRET (>= 16 chars) is required in production.');
+        }
+
+        return null;
     }
 
     /**

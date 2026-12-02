@@ -71,26 +71,27 @@ jobs:
       - name: Verify secrets are not tracked
         shell: bash
         run: |
-          echo "Verifying no .env files or credentials are tracked in Git..."
-          if git ls-files --error-unmatch .env 2>/dev/null; then
-            echo "::error::.env file is tracked in Git! Keep secrets, .env files, and credentials out of Git."
+          echo "Verifying no .env files, private keys, or live secrets are tracked in Git..."
+          TRACKED_SECRETS=$(git ls-files | grep -E '(^|/)\.env(\.[^/]+)?$|(^|/)my-exporter\.prod\.cnf$|\.(pem|key|p12|pfx|jks)$' | grep -vE '\.example$' || true)
+          if [ -n "$TRACKED_SECRETS" ]; then
+            echo "::error::Sensitive file(s) tracked in Git: $TRACKED_SECRETS"
             exit 1
           fi
 
           echo "Scanning tracked files for potential credentials or private keys..."
           FOUND=0
-          if git grep -E -I -n "BEGIN (RSA|OPENSSH|DSA|EC|PGP) PRIVATE KEY" -- . ":(exclude)vendor" ":(exclude).git" 2>/dev/null; then
+          if git grep -E -I -n "BEGIN ((RSA|OPENSSH|DSA|EC|PGP|ENCRYPTED) )?PRIVATE KEY" -- . ":(exclude)vendor" ":(exclude).git" 2>/dev/null; then
             echo "::error::Private cryptographic key found in tracked repository files!"
             FOUND=1
           fi
-          if git grep -E -I -n "(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\\-_]{35})" -- . ":(exclude)vendor" ":(exclude).git" 2>/dev/null; then
-            echo "::error::Potential hardcoded cloud API credential detected!"
+          if git grep -E -I -n "(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9_]{36,}|SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}|sk_live_[A-Za-z0-9]{24,}|xox[baprs]-[A-Za-z0-9-]{10,})" -- . ":(exclude)vendor" ":(exclude).git" 2>/dev/null; then
+            echo "::error::Potential hardcoded API key or token detected!"
             FOUND=1
           fi
           if [ "$FOUND" -eq 1 ]; then
             exit 1
           fi
-          echo "Secrets check passed: .env is excluded and no exposed keys detected."
+          echo "Secrets check passed: .env and key files are excluded and no exposed tokens detected."
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
@@ -295,14 +296,15 @@ jobs:
 
       - name: Run TFLint on Terraform configurations
         run: |
+          TFLINT_CONFIG="$(pwd)/.tflint.hcl"
           echo "Initializing TFLint plugins..."
-          tflint --init
+          tflint --config="$TFLINT_CONFIG" --init
           echo "Running TFLint on root module..."
-          tflint --chdir=terraform
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform
           echo "Running TFLint on dev environment..."
-          tflint --chdir=terraform/environments/dev
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform/environments/dev
           echo "Running TFLint on prod environment..."
-          tflint --chdir=terraform/environments/prod
+          tflint --config="$TFLINT_CONFIG" --chdir=terraform/environments/prod
           echo "TFLint checks completed successfully!"
 
   docker-build:

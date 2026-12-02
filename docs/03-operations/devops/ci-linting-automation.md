@@ -1,34 +1,38 @@
 # CI Linting Automation & Code Quality Guide
 
+**Workflow File:** [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml)
+
+---
+
 ## 1. Overview & Quality Gates
 
-The HRIS-SYSTEM CI pipeline automates static analysis, coding standards enforcement, and configuration linting across all project layers. This ensures code health, style consistency, and container security without disrupting existing legacy application code.
-
-### Quality Architecture
+The HRIS-SYSTEM CI pipeline automates workflow validation, PHP syntax/style/static analysis, dependency security auditing, PHPUnit testing, non-destructive Terraform IaC verification, Dockerfile linting, and container security scanning on every push and pull request.
 
 ```mermaid
 flowchart TD
     subgraph CI["GitHub Actions CI Pipeline (.github/workflows/ci.yml)"]
-        subgraph Job1["workflow-lint Job"]
-            AL["actionlint\n(GitHub Actions Workflows)"]
+        subgraph Job1["workflow-lint"]
+            AL["actionlint\n(GitHub Actions YAML + shellcheck)"]
         end
 
-        subgraph Job2["php-checks Job"]
-            PL["PHP Native Syntax\n(php -l)"]
-            PCS["PHP_CodeSniffer\n(PSR-12 + phpcs-baseline.json)"]
-            PS["PHPStan Level 1\n(phpstan-baseline.neon)"]
-            PU["PHPUnit Test Suite\n(Unit, Integration, Feature)"]
+        subgraph Job2["php-checks & security"]
+            PL["PHP Syntax (php -l)"]
+            PCS["PHP_CodeSniffer (PSR-12 + baseline)"]
+            PS["PHPStan Level 1 (phpstan-baseline.neon)"]
+            CA["composer audit (CVE check)"]
+            PU["PHPUnit Suite (MySQL 8.0 service)"]
         end
 
-        subgraph Job3["terraform-validation Job"]
-            TF_FMT["terraform fmt\n(Canonical HCL style)"]
-            TF_VAL["terraform validate\n(Schema & Provider)"]
-            TFL["TFLint\n(Local modules & Terraform core)"]
+        subgraph Job3["terraform-validation"]
+            TF_FMT["terraform fmt -check -recursive"]
+            TF_VAL["terraform validate (root, dev, prod)"]
+            TFL["TFLint (root, dev, prod via .tflint.hcl)"]
         end
 
-        subgraph Job4["docker-build Job"]
-            HL["Hadolint\n(Dockerfile Best Practices)"]
-            DB["Docker Buildx\n(Container Image Build)"]
+        subgraph Job4["docker-build"]
+            HL["Hadolint (Dockerfile + scheduler/Dockerfile)"]
+            DB["Docker Buildx (App Image)"]
+            TV["Trivy Container Scan"]
         end
     end
 
@@ -40,90 +44,63 @@ flowchart TD
 
 ---
 
-## 2. Tool Inventory and Configuration Files
+## 2. Tool Inventory & Configuration Files
 
-| Tool | Version | Scope / Target | Configuration File | Baseline / State File |
-| :--- | :--- | :--- | :--- | :--- |
-| **PHP_CodeSniffer** | `4.0.4` | PSR-12 code style across `app/`, `core/`, `tests/` | [`phpcs.xml.dist`](../../../phpcs.xml.dist) | [`phpcs-baseline.json`](../../../phpcs-baseline.json) |
-| **PHPStan** | `2.3.4` | Static analysis (Level 1) across `app/`, `core/` | [`phpstan.neon.dist`](../../../phpstan.neon.dist) | [`phpstan-baseline.neon`](../../../phpstan-baseline.neon) |
-| **TFLint** | `v0.55.0` | Terraform HCL linting (`terraform/`, `dev/`) | [`.tflint.hcl`](../../../.tflint.hcl) | Ruleset: `terraform` (preset: `recommended`) |
-| **Hadolint** | `v2.12.0` | Dockerfile security and syntax | [`.hadolint.yaml`](../../../.hadolint.yaml) | Failure threshold: `error` |
-| **actionlint** | `latest` | Workflow definitions (`.github/workflows/*.yml`) | Built-in rules + shellcheck | Validates all YAML workflows |
+| Tool | Scope / Target | Configuration File | Baseline / Policy |
+| :--- | :--- | :--- | :--- |
+| **PHP_CodeSniffer** | PSR-12 style across `app/`, `core/`, `tests/` | [`phpcs.xml.dist`](../../../phpcs.xml.dist) | [`phpcs-baseline.json`](../../../phpcs-baseline.json) (zero new errors) |
+| **PHPStan** | Static analysis (Level 1) across `app/`, `core/` | [`phpstan.neon.dist`](../../../phpstan.neon.dist) | [`phpstan-baseline.neon`](../../../phpstan-baseline.neon) (zero new errors) |
+| **Composer Audit** | Known CVE check on `composer.lock` | `composer.lock` | Fails on unpatched security advisories |
+| **Terraform + TFLint** | HCL formatting, schema validation & linting across `terraform/`, `environments/dev/`, `environments/prod/` | [`.tflint.hcl`](../../../.tflint.hcl) | `terraform` recommended ruleset; `-backend=false` |
+| **Hadolint** | Dockerfile security & best practices (`Dockerfile`, `docker/scheduler/Dockerfile`) | [`.hadolint.yaml`](../../../.hadolint.yaml) | Failure threshold: `error` |
+| **actionlint** | Workflow definitions in `.github/workflows/*.yml` | Built-in + shellcheck | Zero syntax/expression errors |
 
 ---
 
-## 3. Local Execution Guide
+## 3. Terraform CI Non-Destructive Safety Principles
 
-Developers can run all linting checks locally prior to committing code:
+The `terraform-validation` job in `.github/workflows/ci.yml` enforces strict CI safety constraints:
+1. **Zero Destructive Operations:** CI never executes `terraform apply` or `terraform destroy`.
+2. **Backend & Secret Independence:** Initialization uses `terraform init -backend=false` with retry loops on upstream registry downloads, requiring zero cloud credentials or live Docker Engine sockets on runners.
+3. **Complete Environment Coverage:** Formatting (`terraform fmt -check -recursive`), schema validation (`terraform validate`), and `tflint --config="$(pwd)/.tflint.hcl"` run across the root module (`terraform/`), `terraform/environments/dev/`, and `terraform/environments/prod/`.
 
-### PHP Coding Standards (PHPCS PSR-12)
+---
+
+## 4. Local Execution Guide
+
 ```bash
-# Run baseline check (fails only if new violations are introduced)
+# PHP Coding Standards (PSR-12 baseline check — fails only on new violations)
 composer lint:phpcs-baseline
+composer lint:phpcs              # Full report
+composer lint:phpcbf             # Auto-fix whitespace/formatting
+composer lint:phpcs-generate     # Lower baseline after refactoring
 
-# View full report of all PSR-12 violations
-composer lint:phpcs
-
-# Automatically fix whitespace, line-ending, and formatting violations
-composer lint:phpcbf
-
-# Re-generate baseline after completing code cleanup
-composer lint:phpcs-generate
-```
-
-### PHP Static Analysis (PHPStan)
-```bash
-# Run static analysis at Level 1 with baseline
+# PHP Static Analysis (PHPStan Level 1)
 composer lint:phpstan
+composer lint:phpstan-baseline   # Regenerate baseline after cleanup
 
-# Re-generate baseline after resolving static analysis issues
-composer lint:phpstan-baseline
-```
+# Convenience command (PHPCS baseline + PHPStan)
+composer lint
 
-### Terraform Linting (TFLint)
-```bash
-# Initialize plugins and run TFLint
-tflint --init
-tflint --chdir=terraform
-tflint --chdir=terraform/environments/dev
+# Terraform formatting, validation & TFLint
+terraform fmt -check -recursive
+terraform -chdir=terraform init -backend=false && terraform -chdir=terraform validate
+terraform -chdir=terraform/environments/dev init -backend=false && terraform -chdir=terraform/environments/dev validate
+terraform -chdir=terraform/environments/prod init -backend=false && terraform -chdir=terraform/environments/prod validate
+tflint --config="$(pwd)/.tflint.hcl" --init
+tflint --config="$(pwd)/.tflint.hcl" --chdir=terraform
+tflint --config="$(pwd)/.tflint.hcl" --chdir=terraform/environments/dev
+tflint --config="$(pwd)/.tflint.hcl" --chdir=terraform/environments/prod
 
-# Alternatively, run via Docker:
-docker run --rm -v "${PWD}:/data" -w /data ghcr.io/terraform-linters/tflint:latest --init
-docker run --rm -v "${PWD}:/data" -w /data ghcr.io/terraform-linters/tflint:latest --chdir=terraform
-docker run --rm -v "${PWD}:/data" -w /data ghcr.io/terraform-linters/tflint:latest --chdir=terraform/environments/dev
-```
-
-### Dockerfile Linting (Hadolint)
-```bash
-# Run Hadolint via Docker
-docker run --rm -v "${PWD}:/workspace" -w /workspace hadolint/hadolint hadolint Dockerfile
-```
-
-### GitHub Actions Workflow Linting (actionlint)
-```bash
-# Run actionlint via Docker
+# Hadolint (both Dockerfiles) & actionlint via Docker
+docker run --rm -i hadolint/hadolint < Dockerfile
+docker run --rm -i hadolint/hadolint < docker/scheduler/Dockerfile
 docker run --rm -v "${PWD}:/repo" -w /repo rhysd/actionlint:latest
 ```
 
-### Full Local Check (Convenience)
-```bash
-# Runs PHPCS baseline check followed by PHPStan analysis
-composer lint
-```
-
 ---
 
-## 4. Baseline Management and Staged Rollout
+## 5. Baseline Management Policy
 
-To maintain engineering momentum while elevating code quality standards, the repository uses **documented baselines**:
-
-1. **PHP_CodeSniffer (`phpcs-baseline.json`):**
-   - Established baseline: 309 existing legacy style violations (chiefly line length warnings and header spacing) across 128 files.
-   - Any modification or new file that introduces **new** style errors will immediately fail CI.
-   - When developers refactor files or run `composer lint:phpcbf`, running `composer lint:phpcs-generate` lowers the allowed threshold permanently.
-
-2. **PHPStan (`phpstan-baseline.neon`):**
-   - Established baseline: 11 existing legacy type/call findings across 3 files (`LeaveController.php`, `InstrumentedAlgorithms.php`, `HandshakeGuard.php`).
-   - All newly written PHP code must pass PHPStan Level 1 with zero errors.
-   - When existing errors are remediated, run `composer lint:phpstan-baseline` to update the baseline.
-
+1. **PHP_CodeSniffer (`phpcs-baseline.json`):** Caps legacy PSR-12 violations per file (currently `230` active errors vs. `259` baseline ceiling). Any new violation in new or modified code fails CI immediately. After fixing legacy errors, run `composer lint:phpcs-generate` to ratchet the baseline downward.
+2. **PHPStan (`phpstan-baseline.neon`):** Tracks legacy static-analysis findings so all new PHP code passes Level 1 with zero errors. Re-run `composer lint:phpstan-baseline` whenever legacy entries are resolved.
