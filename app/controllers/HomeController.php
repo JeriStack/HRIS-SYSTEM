@@ -46,10 +46,25 @@ class HomeController extends Controller
             }
         }
 
+        $appEnv = strtolower((string)config('config.app_env', 'production'));
+        $isNonProd = in_array($appEnv, ['development', 'local', 'testing'], true);
+
+        if (!$isNonProd) {
+            $this->json([
+                'status'    => 'ok',
+                'timestamp' => date('c'),
+                'database'  => [
+                    'connected' => $dbConnected,
+                    'ping'      => $dbCheck ? 'success' : 'failed',
+                ],
+            ]);
+            return;
+        }
+
         $this->json([
             'status'      => 'ok',
             'timestamp'   => date('c'),
-            'environment' => config('config.app_env', 'development'),
+            'environment' => $appEnv,
             'php_version' => PHP_VERSION,
             'framework'   => 'Native PHP MVC Foundation (Phase 5)',
             'database'    => [
@@ -73,6 +88,13 @@ class HomeController extends Controller
      */
     public function metrics(): void
     {
+        if (!$this->isMetricsAuthorized()) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo "Forbidden\n";
+            return;
+        }
+
         $db = Database::getInstance();
         $dbConnected = $db->isConnected();
         $dbLatencySeconds = 0.0;
@@ -177,5 +199,48 @@ class HomeController extends Controller
         header('Content-Type: text/plain; version=0.0.4; charset=utf-8');
         echo implode("\n", $lines);
         exit;
+    }
+
+    /**
+     * Defense-in-depth access control for /metrics in production.
+     * Allows non-production environments, valid METRICS_SCRAPE_TOKEN Bearer requests,
+     * or direct internal container scrapes (without external proxy headers) from METRICS_ALLOWED_IPS.
+     */
+    private function isMetricsAuthorized(): bool
+    {
+        $appEnv = strtolower((string)config('config.app_env', 'production'));
+        if (in_array($appEnv, ['development', 'local', 'testing'], true)) {
+            return true;
+        }
+
+        $expectedToken = trim((string)(getenv('METRICS_SCRAPE_TOKEN') ?: ($_ENV['METRICS_SCRAPE_TOKEN'] ?? '')));
+        if ($expectedToken !== '') {
+            $authHeader = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+            if (preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m) === 1) {
+                if (hash_equals($expectedToken, trim($m[1]))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Reject any request that arrived through an external reverse proxy
+        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR']) || !empty($_SERVER['HTTP_X_REAL_IP'])) {
+            return false;
+        }
+
+        $remoteIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remoteIp === '') {
+            return false;
+        }
+
+        $rawAllowlist = trim((string)(getenv('METRICS_ALLOWED_IPS') ?: ($_ENV['METRICS_ALLOWED_IPS'] ?? '')));
+        if ($rawAllowlist === '') {
+            $rawAllowlist = '127.0.0.1/32,::1/128,172.16.0.0/12,10.0.0.0/8';
+        }
+        $ranges = array_values(array_filter(array_map('trim', explode(',', $rawAllowlist))));
+
+        return class_exists(\App\Realtime\IpRange::class)
+            && \App\Realtime\IpRange::matchesAny($remoteIp, $ranges);
     }
 }

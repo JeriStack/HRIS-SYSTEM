@@ -55,11 +55,17 @@ COPY --from=composer:2.10.3 /usr/bin/composer /usr/bin/composer
 # Set container working directory
 WORKDIR /var/www/html
 
-# Copy application source code into image
+# Copy application source code into image (respects .dockerignore)
 COPY . /var/www/html
 
-# Ensure proper permissions for Apache user
-RUN chown -R www-data:www-data /var/www/html
+# Install production PHP dependencies if vendor/ is absent (e.g. clean CI/CD build)
+RUN if [ ! -f /var/www/html/vendor/autoload.php ]; then \
+        composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts; \
+    fi \
+    && mkdir -p /var/www/html/storage/logs /var/www/html/storage/locks /var/www/html/storage/exports /var/www/html/storage/uploads \
+    && chown -R root:root /var/www/html \
+    && chown -R www-data:www-data /var/www/html/storage \
+    && chmod -R 0775 /var/www/html/storage
 
 # Expose standard Apache HTTP port
 EXPOSE 80

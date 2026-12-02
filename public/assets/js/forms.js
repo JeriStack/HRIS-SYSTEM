@@ -440,7 +440,7 @@ function initDepartmentPositionCascade() {
                 // Dynamically resolve base URL from meta tag or window global
                 const metaBase = document.querySelector('meta[name="base-url"]')?.getAttribute('content');
                 const baseUrl = metaBase ? metaBase.replace(/\/$/, '') : '';
-                const endpoint = `${baseUrl}/hr/api/positions-by-department/${deptId}`;
+                const endpoint = `${baseUrl}/hr/api/positions-by-department/${encodeURIComponent(deptId)}`;
 
                 const res = await fetch(endpoint, {
                     headers: { 'Accept': 'application/json' }

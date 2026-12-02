@@ -30,8 +30,13 @@ test_endpoint() {
 
     echo -n "Testing ${description} (${endpoint})... "
     
+    local curl_opts=(-s -L -o /dev/null -w "%{http_code}" --connect-timeout 5 --max-time 10)
+    if [ "${SMOKE_INSECURE_TLS:-0}" = "1" ]; then
+        curl_opts+=(-k)
+    fi
+
     local http_code
-    http_code=$(curl -s -L -o /dev/null -w "%{http_code}" -k --connect-timeout 5 --max-time 10 "${TARGET_URL}${endpoint}")
+    http_code=$(curl "${curl_opts[@]}" "${TARGET_URL}${endpoint}")
 
     if [ "${http_code}" -eq "${expected_code}" ]; then
         echo "PASS [HTTP ${http_code}] ✅"
@@ -52,7 +57,11 @@ test_endpoint "/login" 200 "Web Login Form"
 # 3. Observability & Docs Hardening
 if [[ "${TARGET_URL}" == https://* ]] || [ "${SMOKE_ENV:-}" = "production" ]; then
     test_endpoint "/metrics" 403 "Blocked Public /metrics Endpoint (Internal Scrape Only)"
+    test_endpoint "/metrics/" 403 "Blocked /metrics/ Trailing-Slash Bypass"
+    test_endpoint "/index.php/metrics" 404 "Blocked /index.php/metrics Prefix Bypass"
+    test_endpoint "/docs" 403 "Blocked Production /docs UI"
     test_endpoint "/api/docs" 403 "Blocked Production Swagger UI"
+    test_endpoint "/api/docs/openapi.yaml" 403 "Blocked Production OpenAPI Spec"
 else
     test_endpoint "/metrics" 200 "Prometheus Application Metrics (Local/Dev)"
 fi

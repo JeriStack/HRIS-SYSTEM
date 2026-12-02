@@ -618,14 +618,26 @@ class TrustedDeviceService
 
     private function resolvePepper(): string
     {
+        $appEnv = strtolower((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production')));
+        $isProduction = !in_array($appEnv, ['development', 'local', 'testing'], true);
+
         foreach (['TRUSTED_DEVICE_PEPPER', 'OTP_PEPPER_SECRET'] as $key) {
             $val = getenv($key);
             if ($val === false || trim($val) === '') {
                 $val = $_ENV[$key] ?? '';
             }
-            if (is_string($val) && trim($val) !== '') {
-                return trim($val);
+            if (is_string($val)) {
+                $trimmed = trim($val);
+                if ($trimmed !== '' && (!$isProduction || strlen($trimmed) >= 16)) {
+                    return $trimmed;
+                }
             }
+        }
+
+        if ($isProduction) {
+            throw new \RuntimeException(
+                'TRUSTED_DEVICE_PEPPER or OTP_PEPPER_SECRET (>= 16 chars) is required in production.'
+            );
         }
 
         return '';

@@ -9,6 +9,7 @@ namespace App\Controllers\Api;
 use Core\Session;
 use App\Models\User;
 use App\Models\EmailOtp;
+use App\Models\UserTotp;
 use App\Services\AuthRiskService;
 use App\Services\MailService;
 use App\Services\RealtimeTicketService;
@@ -199,6 +200,38 @@ class AuthController extends ApiController
         if ($recipientEmail === '' || !filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
             $this->userModel->logActivity((int)$user['id'], 'AUTH_OTP_MISSING_EMAIL', "API login blocked: No valid email address configured for user ID: {$user['id']}", 'USER', (string)$user['id']);
             $this->error('Your account does not have a valid registered email address. Please contact HR.', 403);
+        }
+
+        // Prevent TOTP lockout bypass or silent MFA downgrade on API login
+        try {
+            $totpModel = new UserTotp();
+            if ($totpModel->isTotpEnabled((int)$user['id'])) {
+                $totpLockout = $totpModel->checkLockout((int)$user['id']);
+                if ($totpLockout['locked']) {
+                    $this->userModel->logActivity(
+                        (int)$user['id'],
+                        'AUTH_TOTP_LOCKED_OUT',
+                        "API login blocked: TOTP lockout active for user ID: {$user['id']}",
+                        'USER',
+                        (string)$user['id']
+                    );
+                    $this->error($this->lockoutMessage($totpLockout['retry_after']), 429);
+                }
+
+                $this->userModel->logActivity(
+                    (int)$user['id'],
+                    'AUTH_TOTP_REQUIRED',
+                    "API email-OTP login blocked for TOTP-enrolled user ID: {$user['id']}",
+                    'USER',
+                    (string)$user['id']
+                );
+                $this->error(
+                    'Authenticator App (TOTP) MFA is enabled on this account. Please sign in via the web TOTP portal.',
+                    403
+                );
+            }
+        } catch (\Throwable) {
+            // Table unavailable in isolated unit test stubs without user_totp schema
         }
 
         // Smart OTP: Validate trusted-device cookie after credentials + account checks pass

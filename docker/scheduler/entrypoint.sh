@@ -25,7 +25,7 @@ chgrp www-data /etc/environment
 # Wait for MySQL database dependency if DB_HOST is set
 if [ -n "$DB_HOST" ]; then
     echo "[scheduler-entrypoint] Waiting for database connection at ${DB_HOST}:${DB_PORT:-3306}..."
-    until mysqladmin ping -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "${DB_USERNAME:-hris_user}" -p"${DB_PASSWORD:-hris_password}" --silent 2>/dev/null; do
+    until MYSQL_PWD="${DB_PASSWORD:-}" mysqladmin ping -h "$DB_HOST" -P "${DB_PORT:-3306}" -u "${DB_USERNAME:-hris_user}" --silent 2>/dev/null; do
         sleep 2
     done
     echo "[scheduler-entrypoint] Database connection established successfully."

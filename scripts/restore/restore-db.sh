@@ -67,11 +67,10 @@ if [ "${FORCE_FLAG}" != "--force" ] && [ -t 0 ]; then
     fi
 fi
 
-# 3. Stream Decompressed SQL into MySQL
+# 3. Stream Decompressed SQL into MySQL (pass password via MYSQL_PWD, never CLI args)
 echo "[$(date -u +"%Y-%m-%d %H:%M:%SZ")] Restoring database snapshot into container '${DB_CONTAINER}'..."
-gunzip -c "${BACKUP_FILE}" | docker exec -i "${DB_CONTAINER}" mysql \
+gunzip -c "${BACKUP_FILE}" | docker exec -i -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" "${DB_CONTAINER}" mysql \
     -u root \
-    -p"${MYSQL_ROOT_PASSWORD}" \
     "${DB_NAME}"
 
 echo "[$(date -u +"%Y-%m-%d %H:%M:%SZ")] Snapshot import completed. Running integrity diagnostics..."
@@ -87,10 +86,10 @@ ORDER BY table_name;
 echo "===================================================================="
 echo " RESTORED DATABASE INTEGRITY AUDIT"
 echo "===================================================================="
-docker exec "${DB_CONTAINER}" mysql -u root -p"${MYSQL_ROOT_PASSWORD}" "${DB_NAME}" -e "${VALIDATION_SCRIPT}"
+docker exec -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" "${DB_CONTAINER}" mysql -u root "${DB_NAME}" -e "${VALIDATION_SCRIPT}"
 
 # Verify critical table presence
-TABLE_COUNT=$(docker exec "${DB_CONTAINER}" mysql -u root -p"${MYSQL_ROOT_PASSWORD}" -N -s -e \
+TABLE_COUNT=$(docker exec -e MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" "${DB_CONTAINER}" mysql -u root -N -s -e \
     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}';")
 
 if [ "${TABLE_COUNT}" -lt 11 ]; then

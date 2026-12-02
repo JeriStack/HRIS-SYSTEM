@@ -132,31 +132,26 @@ class UserTotp extends Model
 
     public function recordFailedAttempt(int $userId): int
     {
-        $user = $this->findByUserId($userId);
-        if (!$user) {
-            return 1;
-        }
+        $lockUntil = date('Y-m-d H:i:s', time() + self::LOCKOUT_SECONDS);
 
-        $attempts = (int)$user['failed_attempts'] + 1;
-        $lockUntil = null;
-
-        if ($attempts >= self::MAX_FAILED_ATTEMPTS) {
-            $lockUntil = date('Y-m-d H:i:s', time() + self::LOCKOUT_SECONDS);
-        }
-
-        $this->execute(
+        $affected = $this->execute(
             "UPDATE user_totp
-             SET failed_attempts = :attempts,
-                 locked_until = :lock_until
+             SET failed_attempts = failed_attempts + 1,
+                 locked_until = IF(failed_attempts >= :threshold, :lock_until, locked_until)
              WHERE user_id = :user_id",
             [
-                'attempts'   => $attempts,
+                'threshold'  => self::MAX_FAILED_ATTEMPTS,
                 'lock_until' => $lockUntil,
                 'user_id'    => $userId,
             ]
         );
 
-        return $attempts;
+        if ($affected === 0) {
+            return 1;
+        }
+
+        $updated = $this->findByUserId($userId);
+        return $updated ? (int)$updated['failed_attempts'] : 1;
     }
 
     public function resetFailedAttempts(int $userId): void

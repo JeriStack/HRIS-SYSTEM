@@ -1,0 +1,8 @@
+# Copy to docker/mysql/my-exporter.prod.cnf (git-ignored) and set the exact
+# same strong password configured in MYSQL_EXPORTER_PASSWORD in your production .env.
+# Restrict file permissions on the host: chmod 600 docker/mysql/my-exporter.prod.cnf
+[client]
+user = exporter
+password = CHANGE_ME_MATCH_MYSQL_EXPORTER_PASSWORD
+host = db
+port = 3306

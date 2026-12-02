@@ -29,16 +29,27 @@ CONTRIBUTING.md
 CODE_OF_CONDUCT.md
 SECURITY.md
 
-# Secrets and environment files: runtime values come from Compose `environment:`
+# Secrets, private keys, and environment files: runtime values come from Compose `environment:`
 # (or a bind-mounted .env in development), never from the image
 .env
 .env.*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.bak
+*.sql.gz
+config/*.local.php
+docker/mysql/
+database/seed.sql
 
 # Infrastructure state (may contain credentials) and database dumps
 terraform/
 backups/
 
 # Local tooling, tests, benchmarks, caches and runtime output not needed in the image
+node_modules/
 tests/
 benchmarks/
 e2e-tests/
@@ -48,3 +59,8 @@ e2e-tests/
 .phpstan.cache/
 storage/logs/*
 !storage/logs/.gitkeep
+storage/exports/*
+storage/locks/*
+storage/uploads/*/*
+!storage/uploads/*/.gitkeep
+!storage/uploads/*/.htaccess
