@@ -11,7 +11,7 @@ SET @col_exists = (
 
 SET @sql = IF(@col_exists = 0, 
     'ALTER TABLE `leave_requests` ADD COLUMN `rejection_reason` TEXT NULL AFTER `reason`', 
-    'SELECT "Column rejection_reason already exists"'
+    'SELECT ''Column rejection_reason already exists'''
 );
 PREPARE stmt FROM @sql;
 EXECUTE stmt;

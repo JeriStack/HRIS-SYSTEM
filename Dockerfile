@@ -14,6 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # Install system dependencies and MySQL client
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     libzip-dev \
     zip \
     unzip \
@@ -67,8 +68,13 @@ RUN if [ ! -f /var/www/html/vendor/autoload.php ]; then \
     && chown -R www-data:www-data /var/www/html/storage \
     && chmod -R 0775 /var/www/html/storage
 
+# Copy container entrypoint supporting dynamic $PORT (Render/PaaS) and port 80 (Compose/VPS)
+COPY docker/entrypoint.sh /usr/local/bin/hris-entrypoint.sh
+RUN chmod +x /usr/local/bin/hris-entrypoint.sh
+
 # Expose standard Apache HTTP port
 EXPOSE 80
 
-# Launch Apache in the foreground
+# Launch Apache in the foreground via entrypoint
+ENTRYPOINT ["/usr/local/bin/hris-entrypoint.sh"]
 CMD ["apache2-foreground"]
