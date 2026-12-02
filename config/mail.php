@@ -14,7 +14,8 @@ $port = (int)(getenv('SMTP_PORT') ?: 1025);
 $encryption = getenv('SMTP_ENCRYPTION') !== false ? getenv('SMTP_ENCRYPTION') : 'none';
 
 return [
-    'driver'     => getenv('MAIL_DRIVER') ?: 'smtp',
+    'driver'     => getenv('MAIL_DRIVER') ?: 'smtp', // 'smtp', 'brevo', or 'resend'
+    'api_key'    => getenv('MAIL_API_KEY') ?: (getenv('BREVO_API_KEY') ?: (getenv('RESEND_API_KEY') ?: '')),
     'host'       => $host,
     'port'       => $port,
     'encryption' => $encryption, // 'tls', 'ssl', or 'none'
