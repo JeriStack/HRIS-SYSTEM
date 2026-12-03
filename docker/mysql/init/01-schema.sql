@@ -1292,5 +1292,25 @@ CREATE TABLE IF NOT EXISTS `announcement_attachments` (
     INDEX `idx_anna_ann` (`announcement_id`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- -----------------------------------------------------------------------------
+-- 50. System Settings Table (Admin Runtime Policy Controls)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `system_settings` (
+    `setting_key` VARCHAR(100) NOT NULL PRIMARY KEY,
+    `setting_value` VARCHAR(500) NOT NULL,
+    `description` VARCHAR(255) NULL DEFAULT NULL,
+    `updated_by` INT UNSIGNED NULL DEFAULT NULL,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT `fk_system_settings_updated_by` FOREIGN KEY (`updated_by`)
+        REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `description`)
+VALUES (
+    'auth_otp_enabled',
+    '1',
+    'Require 6-digit Email OTP verification during sign-in (1 = enabled, 0 = disabled)'
+);
+
 SET FOREIGN_KEY_CHECKS = 1;
 

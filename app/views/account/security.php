@@ -116,6 +116,8 @@ $roleDisplay = strtoupper($role);
                     <span class="badge badge-primary">Password + Trusted Device</span>
                 <?php elseif ($loginAuthMethod === 'totp' || $loginAuthMethod === 'totp_recovery'): ?>
                     <span class="badge badge-success">Password + Authenticator (TOTP)</span>
+                <?php elseif ($loginAuthMethod === 'password_only'): ?>
+                    <span class="badge badge-warning">Password Only (Email OTP Off)</span>
                 <?php else: ?>
                     <span class="badge badge-success">Password + Email OTP</span>
                 <?php endif; ?>

@@ -10,6 +10,7 @@
 namespace App\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\SystemSetting;
 use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Services\AuthRiskService;
@@ -632,8 +633,15 @@ class AdminController extends Controller
         $idleTimeout = (int)config('config.session_lifetime', 1800);
         $absLifetime = (int)config('config.session_absolute_lifetime', 43200);
 
+        $settingModel = new SystemSetting($this->getPdo());
+        $otpSetting = $settingModel->getOtpSettingDetails();
+        $otpEnabled = (bool)$otpSetting['enabled'];
+
         $policy = [
-            'mfa_status'             => 'Enforced (Smart Email OTP + RFC 6238 TOTP + Cryptographic Trusted Devices)',
+            'otp_enabled'            => $otpEnabled,
+            'mfa_status'             => $otpEnabled
+                ? 'Enforced (Smart Email OTP + RFC 6238 TOTP + Cryptographic Trusted Devices)'
+                : 'Email OTP Disabled by Administrator (Password-only sign-in unless TOTP Authenticator is enrolled)',
             'otp_expiry_seconds'     => $otpExpiry,
             'max_otp_attempts'       => $maxAttempts,
             'session_idle_timeout'   => $idleTimeout,
@@ -648,9 +656,104 @@ class AdminController extends Controller
         ];
 
         $this->view('admin.auth_settings', [
-            'pageTitle' => 'Authentication Settings',
-            'policy'    => $policy,
+            'pageTitle'  => 'Authentication Settings',
+            'policy'     => $policy,
+            'otpSetting' => $otpSetting,
         ], 'hr');
+    }
+
+    /**
+     * Toggle System-Wide Email OTP Verification Policy (ON / OFF)
+     * Route: POST /admin/settings/auth/otp
+     * Access: Administrator Only (requires CSRF + current password confirmation)
+     */
+    public function updateOtpSetting(): void
+    {
+        $userId = (int)currentUserId();
+        $rawToggle = trim((string)($_POST['otp_enabled'] ?? ''));
+        $currentPassword = (string)($_POST['current_password'] ?? '');
+        $reason = trim(substr(preg_replace('/\s+/', ' ', (string)($_POST['reason'] ?? '')) ?? '', 0, 200));
+
+        if ($rawToggle !== '0' && $rawToggle !== '1') {
+            Session::flash('error', 'Invalid OTP policy selection. Please try again.');
+            $this->redirect('/admin/settings/auth');
+            return;
+        }
+
+        if ($currentPassword === '') {
+            Session::flash('error', 'Please enter your current administrator password to change the OTP system policy.');
+            $this->redirect('/admin/settings/auth');
+            return;
+        }
+
+        $adminUser = $this->getUserModel()->findByIdWithAuthState($userId);
+        if (!$adminUser || !password_verify($currentPassword, (string)($adminUser['password'] ?? ''))) {
+            try {
+                if (class_exists(ActivityLog::class)) {
+                    (new ActivityLog())->log(
+                        $userId,
+                        'AUTH_OTP_POLICY_DENIED',
+                        'Rejected attempt to modify system-wide Email OTP policy due to invalid administrator password',
+                        'SystemSetting',
+                        SystemSetting::KEY_AUTH_OTP_ENABLED
+                    );
+                }
+            } catch (Throwable $e) {
+                error_log('[AdminController::updateOtpSetting] Denied audit write failed: ' . $e->getMessage());
+            }
+
+            Session::flash('error', 'Incorrect administrator password. OTP system policy was not changed.');
+            $this->redirect('/admin/settings/auth');
+            return;
+        }
+
+        $enableOtp = ($rawToggle === '1');
+        $settingModel = new SystemSetting($this->getPdo());
+        $currentlyEnabled = $settingModel->isOtpEnabled();
+
+        if ($enableOtp === $currentlyEnabled) {
+            $label = $enableOtp ? 'ON' : 'OFF';
+            Session::flash('info', "Email OTP verification is already turned {$label}. No changes were made.");
+            $this->redirect('/admin/settings/auth');
+            return;
+        }
+
+        $saved = $settingModel->setOtpEnabled($enableOtp, $userId);
+
+        if (!$saved) {
+            Session::flash('error', 'Unable to save the OTP system setting. Please check database connectivity and try again.');
+            $this->redirect('/admin/settings/auth');
+            return;
+        }
+
+        $stateLabel = $enableOtp ? 'ENABLED' : 'DISABLED';
+        $auditDescription = "Administrator {$stateLabel} system-wide Email OTP verification";
+        if ($reason !== '') {
+            $auditDescription .= " (Reason: {$reason})";
+        }
+
+        try {
+            if (class_exists(ActivityLog::class)) {
+                $activityLog = new ActivityLog();
+                $activityLog->log(
+                    $userId,
+                    'AUTH_OTP_POLICY_UPDATED',
+                    $auditDescription,
+                    'SystemSetting',
+                    SystemSetting::KEY_AUTH_OTP_ENABLED
+                );
+            }
+        } catch (Throwable $e) {
+            error_log('[AdminController::updateOtpSetting] Activity log write failed: ' . $e->getMessage());
+        }
+
+        if ($enableOtp) {
+            Session::flash('success', 'Email OTP verification has been turned ON. All sign-ins without a trusted device or TOTP will require a 6-digit Email OTP code.');
+        } else {
+            Session::flash('success', 'Email OTP verification has been turned OFF. Users without an enrolled Authenticator App (TOTP) can now sign in with password only.');
+        }
+
+        $this->redirect('/admin/settings/auth');
     }
 
     /**
@@ -728,10 +831,12 @@ class AdminController extends Controller
     {
         $userId = (int)currentUserId();
         $user = $this->getUserModel()->findById($userId);
+        $otpEnabled = (new SystemSetting($this->getPdo()))->isOtpEnabled();
 
         $this->view('admin.account', [
-            'pageTitle' => 'My Account',
-            'user'      => $user,
+            'pageTitle'  => 'My Account',
+            'user'       => $user,
+            'otpEnabled' => $otpEnabled,
         ], 'hr');
     }
 
