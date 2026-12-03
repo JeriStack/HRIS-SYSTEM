@@ -10,6 +10,7 @@
 namespace App\Realtime;
 
 use App\Realtime\Contracts\RealtimeStore;
+use Core\Database;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -44,16 +45,22 @@ final class PdoRealtimeStore implements RealtimeStore
             $password = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : ($config['password'] ?? '');
             $charset  = getenv('DB_CHARSET')  ?: ($config['charset'] ?? 'utf8mb4');
 
+            $options = [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+                PDO::ATTR_TIMEOUT            => 5,
+            ];
+
+            if (class_exists(Database::class)) {
+                Database::applyMysqlSslOptions($driver, $options);
+            }
+
             return new PDO(
                 "{$driver}:host={$host};port={$port};dbname={$database};charset={$charset}",
                 $username,
                 $password,
-                [
-                    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    PDO::ATTR_EMULATE_PREPARES   => false,
-                    PDO::ATTR_TIMEOUT            => 5,
-                ]
+                $options
             );
         });
     }

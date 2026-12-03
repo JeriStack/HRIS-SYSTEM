@@ -71,7 +71,12 @@ class Database
             PDO::ATTR_TIMEOUT            => (int)(getenv('DB_CONNECT_TIMEOUT') ?: 5),
         ];
 
-        $this->applyMysqlSslOptions($driver, $options);
+        $persistentRaw = strtolower(trim((string)(getenv('DB_PERSISTENT') ?: ($_ENV['DB_PERSISTENT'] ?? ''))));
+        if (in_array($persistentRaw, ['1', 'true', 'yes', 'on'], true) && PHP_SAPI !== 'cli') {
+            $options[PDO::ATTR_PERSISTENT] = true;
+        }
+
+        self::applyMysqlSslOptions($driver, $options);
 
         $dsn = "{$driver}:host={$host};port={$port};dbname={$database};charset={$charset}";
 
@@ -142,7 +147,7 @@ class Database
      *
      * @param array<int, mixed> $options
      */
-    private function applyMysqlSslOptions(string $driver, array &$options): void
+    public static function applyMysqlSslOptions(string $driver, array &$options): void
     {
         if (strtolower($driver) !== 'mysql') {
             return;

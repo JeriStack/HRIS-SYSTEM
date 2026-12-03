@@ -63,14 +63,14 @@
         </div>
     </div>
 
-    <!-- Production JavaScript Modules -->
-    <script src="<?= asset('js/app.js') ?>"></script>
-    <script src="<?= asset('js/navigation.js') ?>"></script>
-    <script src="<?= asset('js/forms.js') ?>"></script>
-    <script src="<?= asset('js/realtime.js') ?>"></script>
-    <script src="<?= asset('js/profile.js') ?>"></script>
-    <script src="<?= asset('js/skeleton.js') ?>"></script>
-    <script src="<?= asset('js/server-datatable.js') ?>"></script>
-    <script src="<?= asset('js/support.js') ?>"></script>
+    <!-- Production JavaScript Modules (deferred so HTML parsing never blocks) -->
+    <script src="<?= asset('js/app.js') ?>" defer></script>
+    <script src="<?= asset('js/navigation.js') ?>" defer></script>
+    <script src="<?= asset('js/forms.js') ?>" defer></script>
+    <script src="<?= asset('js/realtime.js') ?>" defer></script>
+    <script src="<?= asset('js/profile.js') ?>" defer></script>
+    <script src="<?= asset('js/skeleton.js') ?>" defer></script>
+    <script src="<?= asset('js/server-datatable.js') ?>" defer></script>
+    <script src="<?= asset('js/support.js') ?>" defer></script>
 </body>
 </html>

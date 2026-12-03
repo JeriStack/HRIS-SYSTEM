@@ -91,12 +91,16 @@ class AdminController extends Controller
             'total' => 0, 'active' => 0, 'inactive' => 0, 'admin_count' => 0, 'hr_count' => 0, 'employee_count' => 0
         ];
 
-        // 3. Organization metrics
-        $deptCount = (int)$this->getPdo()->query("SELECT COUNT(*) FROM departments")->fetchColumn();
-        $posCount = (int)$this->getPdo()->query("SELECT COUNT(*) FROM positions")->fetchColumn();
-
-        // 4. Pending leave requests
-        $pendingLeaves = (int)$this->getPdo()->query("SELECT COUNT(*) FROM leave_requests WHERE status = 'Pending'")->fetchColumn();
+        // 3 & 4. Organization metrics & pending leaves in a single SQL round-trip (3 RTTs -> 1 RTT)
+        $orgRow = $this->getPdo()->query(
+            "SELECT
+                (SELECT COUNT(*) FROM departments) AS dept_count,
+                (SELECT COUNT(*) FROM positions) AS pos_count,
+                (SELECT COUNT(*) FROM leave_requests WHERE status = 'Pending') AS pending_leaves"
+        )->fetch(PDO::FETCH_ASSOC) ?: [];
+        $deptCount = (int)($orgRow['dept_count'] ?? 0);
+        $posCount = (int)($orgRow['pos_count'] ?? 0);
+        $pendingLeaves = (int)($orgRow['pending_leaves'] ?? 0);
 
         // 5. Analytics: Employee distribution by department
         $deptDistribution = $this->getPdo()->query("
