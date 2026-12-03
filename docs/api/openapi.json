@@ -1002,6 +1002,102 @@
                 ]
             }
         },
+        "/api/v1/cron/run": {
+            "post": {
+                "tags": [
+                    "Health and Diagnostics"
+                ],
+                "summary": "Execute due scheduled maintenance tasks (authenticated HTTP cron)",
+                "description": "Authenticated machine-to-machine endpoint for external schedulers (e.g. GitHub Actions, cron-job.org). Validates the configured CRON_SECRET via Authorization Bearer or X-Cron-Secret header, runs all due tasks registered in App\\Console\\Kernel with overlap protection, and returns a structured execution summary.",
+                "operationId": "41ad56bcdf13c93247a8570e380b169d",
+                "parameters": [
+                    {
+                        "name": "Authorization",
+                        "in": "header",
+                        "description": "Bearer token matching CRON_SECRET (`Bearer <CRON_SECRET>`). May alternatively be supplied via the X-Cron-Secret header.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "Bearer <CRON_SECRET>"
+                        }
+                    },
+                    {
+                        "name": "X-Cron-Secret",
+                        "in": "header",
+                        "description": "Alternative header for supplying CRON_SECRET when Authorization is not used.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Scheduled tasks evaluated and executed without errors",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "code": {
+                                            "type": "integer",
+                                            "example": 200
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Cron run completed successfully."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "timestamp": {
+                                                    "type": "string",
+                                                    "example": "2026-12-03T08:30:00+08:00"
+                                                },
+                                                "duration_ms": {
+                                                    "type": "number",
+                                                    "format": "float",
+                                                    "example": 42.15
+                                                },
+                                                "total_due": {
+                                                    "type": "integer",
+                                                    "example": 2
+                                                },
+                                                "executed": {
+                                                    "type": "integer",
+                                                    "example": 2
+                                                },
+                                                "skipped": {
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "failed": {
+                                                    "type": "integer",
+                                                    "example": 0
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden — missing or invalid CRON_SECRET"
+                    },
+                    "500": {
+                        "description": "One or more scheduled tasks failed during execution"
+                    },
+                    "503": {
+                        "description": "Service Unavailable — CRON_SECRET is not configured on the server"
+                    }
+                }
+            }
+        },
         "/api/v1/departments": {
             "get": {
                 "tags": [

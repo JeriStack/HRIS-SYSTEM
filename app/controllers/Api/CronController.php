@@ -15,15 +15,72 @@ declare(strict_types=1);
 namespace App\Controllers\Api;
 
 use App\Console\Kernel;
+use OpenApi\Attributes as OA;
 use Throwable;
 
 class CronController extends ApiController
 {
     private const MIN_SECRET_LENGTH = 24;
 
-    /**
-     * HTTP entrypoint: POST /api/v1/cron/run
-     */
+    #[OA\Post(
+        path: "/api/v1/cron/run",
+        summary: "Execute due scheduled maintenance tasks (authenticated HTTP cron)",
+        description: "Authenticated machine-to-machine endpoint for external schedulers (e.g. GitHub Actions, cron-job.org). Validates the configured CRON_SECRET via Authorization Bearer or X-Cron-Secret header, runs all due tasks registered in App\\Console\\Kernel with overlap protection, and returns a structured execution summary.",
+        tags: ["Health and Diagnostics"],
+        parameters: [
+            new OA\Parameter(
+                name: "Authorization",
+                in: "header",
+                required: false,
+                description: "Bearer token matching CRON_SECRET (`Bearer <CRON_SECRET>`). May alternatively be supplied via the X-Cron-Secret header.",
+                schema: new OA\Schema(type: "string", example: "Bearer <CRON_SECRET>")
+            ),
+            new OA\Parameter(
+                name: "X-Cron-Secret",
+                in: "header",
+                required: false,
+                description: "Alternative header for supplying CRON_SECRET when Authorization is not used.",
+                schema: new OA\Schema(type: "string")
+            )
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: "Scheduled tasks evaluated and executed without errors",
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: "status", type: "string", example: "success"),
+                        new OA\Property(property: "code", type: "integer", example: 200),
+                        new OA\Property(property: "message", type: "string", example: "Cron run completed successfully."),
+                        new OA\Property(
+                            property: "data",
+                            type: "object",
+                            properties: [
+                                new OA\Property(property: "timestamp", type: "string", example: "2026-12-03T08:30:00+08:00"),
+                                new OA\Property(property: "duration_ms", type: "number", format: "float", example: 42.15),
+                                new OA\Property(property: "total_due", type: "integer", example: 2),
+                                new OA\Property(property: "executed", type: "integer", example: 2),
+                                new OA\Property(property: "skipped", type: "integer", example: 0),
+                                new OA\Property(property: "failed", type: "integer", example: 0)
+                            ]
+                        )
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 403,
+                description: "Forbidden — missing or invalid CRON_SECRET"
+            ),
+            new OA\Response(
+                response: 500,
+                description: "One or more scheduled tasks failed during execution"
+            ),
+            new OA\Response(
+                response: 503,
+                description: "Service Unavailable — CRON_SECRET is not configured on the server"
+            )
+        ]
+    )]
     public function run(): void
     {
         $result = $this->execute();
