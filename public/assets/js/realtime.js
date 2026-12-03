@@ -58,6 +58,7 @@
     var ws = null;
     var connecting = false;
     var stopped = false;
+    var hasConnectedOnce = false;
     var attempt = 0;
     var authFailures = 0;
     var retryTimer = null;
@@ -513,10 +514,14 @@
 
         switch (msg.type) {
             case 'auth.ok':
+                var isReconnect = hasConnectedOnce;
+                hasConnectedOnce = true;
                 attempt = 0;
                 authFailures = 0;
                 setState('live');
-                refreshHistory();
+                if (isReconnect || (el.panel && !el.panel.hidden)) {
+                    refreshHistory();
+                }
                 break;
             case 'notification.unread_count':
                 if (msg.data) {
@@ -683,6 +688,5 @@
         connect();
     } else {
         setState('disabled');
-        refreshHistory();
     }
 })();

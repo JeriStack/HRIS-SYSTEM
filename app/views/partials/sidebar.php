@@ -43,72 +43,132 @@ $sidebarHrSupportOpenCount = 0;
 $sidebarHrToAdminOpenCount = 0;
 $sidebarUnreadAnnouncementsCount = 0;
 if (isAuthenticated()) {
-    try {
-        $sidebarUnreadCount = (new \App\Models\Notification())->getUnreadCount((int)currentUserId());
-    } catch (\Throwable $e) {
-        $sidebarUnreadCount = 0;
-    }
+    $sidebarUid = (int)currentUserId();
+    $sidebarEmpId = !empty($user['employee_id']) ? (int)$user['employee_id'] : 0;
+    $sidebarNow = time();
+    $isTestingEnv = (getenv('APP_ENV') === 'testing' || (defined('PHPUNIT_RUNNING') && PHPUNIT_RUNNING));
+    $hasFlash = !empty($_SESSION['_flash']);
+    $isGetRequest = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET';
+    $cachedBadges = $_SESSION['_sidebar_badges'] ?? null;
 
-    try {
-        $leaveSidebarModel = new \App\Models\Leave();
-        if ($rawRole === 'hr' || $rawRole === 'admin') {
-            $sidebarPendingCount = $leaveSidebarModel->countPendingAll();
-        } elseif (!empty($user['employee_id'])) {
-            $sidebarPendingCount = $leaveSidebarModel->countPendingByEmployee((int)$user['employee_id']);
-        }
-    } catch (\Throwable $e) {
-        $sidebarPendingCount = 0;
-    }
-
-    if ($rawRole === 'hr' || $rawRole === 'admin') {
+    if (
+        !$isTestingEnv
+        && $isGetRequest
+        && !$hasFlash
+        && is_array($cachedBadges)
+        && ($cachedBadges['uid'] ?? 0) === $sidebarUid
+        && ($cachedBadges['role'] ?? '') === $rawRole
+        && ($sidebarNow - (int)($cachedBadges['ts'] ?? 0)) < 15
+    ) {
+        $sidebarUnreadCount              = (int)($cachedBadges['unread'] ?? 0);
+        $sidebarPendingCount             = (int)($cachedBadges['pending_leaves'] ?? 0);
+        $sidebarCorrectionPendingCount   = (int)($cachedBadges['pending_corrections'] ?? 0);
+        $sidebarSupportOpenCount         = (int)($cachedBadges['support_open'] ?? 0);
+        $sidebarHrSupportOpenCount       = (int)($cachedBadges['hr_support_open'] ?? 0);
+        $sidebarHrToAdminOpenCount       = (int)($cachedBadges['hr_to_admin_open'] ?? 0);
+        $sidebarUnreadAnnouncementsCount = (int)($cachedBadges['unread_announcements'] ?? 0);
+    } else {
         try {
-            $sidebarCorrectionPendingCount = (new \App\Models\ProfileCorrectionRequest())->countPending();
-        } catch (\Throwable $e) {
-            $sidebarCorrectionPendingCount = 0;
-        }
-        try {
-            $sidebarSupportPdo = \Core\Database::getInstance()->getConnection();
-            $sidebarSupportModel = new \App\Models\SupportTicket($sidebarSupportPdo);
-            $sidebarHandlers = new \App\Models\SupportTicketHandler($sidebarSupportPdo);
-            $sidebarSupportAccess = new \App\Services\SupportAccessService();
-            $sidebarViewerCtx = $sidebarSupportAccess->buildViewerContext($user, $sidebarHandlers, $sidebarSupportPdo);
-            $sidebarHrStats = $sidebarSupportModel->getHrOverviewStats($sidebarViewerCtx);
-            $sidebarSupportOpenCount = (int)($sidebarHrStats['total_open'] ?? 0);
+            $sidebarPdo = \Core\Database::getInstance()->getConnection();
 
-            $hrSupportSidebarModel = new \App\Models\HrSupportTicket($sidebarSupportPdo);
-            if ($rawRole === 'admin') {
-                $admSupStats = $hrSupportSidebarModel->getAdminDashboardStats();
-                $sidebarHrSupportOpenCount = (int)($admSupStats['total_open'] ?? 0);
+            if ($rawRole === 'hr' || $rawRole === 'admin') {
+                // Single batched round-trip for scalar badge counts (3 RTTs -> 1 RTT)
+                $batchStmt = $sidebarPdo->prepare(
+                    "SELECT
+                        (SELECT COUNT(*) FROM notifications WHERE user_id = :uid AND is_read = 0) AS unread_count,
+                        (SELECT COUNT(*) FROM leave_requests WHERE status = 'Pending') AS pending_leaves,
+                        (SELECT COUNT(*) FROM profile_correction_requests WHERE status = 'Pending') AS pending_corrections"
+                );
+                $batchStmt->execute([':uid' => $sidebarUid]);
+                $batchRow = $batchStmt->fetch(\PDO::FETCH_ASSOC) ?: [];
+                $sidebarUnreadCount = (int)($batchRow['unread_count'] ?? 0);
+                $sidebarPendingCount = (int)($batchRow['pending_leaves'] ?? 0);
+                $sidebarCorrectionPendingCount = (int)($batchRow['pending_corrections'] ?? 0);
+
+                // Reuse dashboard-computed support stats when already loaded in this request
+                try {
+                    if (isset($supportOverview) && is_array($supportOverview) && array_key_exists('total_open', $supportOverview)) {
+                        $sidebarSupportOpenCount = (int)$supportOverview['total_open'];
+                    } else {
+                        $sidebarSupportModel = new \App\Models\SupportTicket($sidebarPdo);
+                        $sidebarHandlers = new \App\Models\SupportTicketHandler($sidebarPdo);
+                        $sidebarSupportAccess = new \App\Services\SupportAccessService();
+                        $sidebarViewerCtx = $sidebarSupportAccess->buildViewerContext($user, $sidebarHandlers, $sidebarPdo);
+                        $sidebarHrStats = $sidebarSupportModel->getHrOverviewStats($sidebarViewerCtx);
+                        $sidebarSupportOpenCount = (int)($sidebarHrStats['total_open'] ?? 0);
+                    }
+
+                    if ($rawRole === 'admin') {
+                        $hrSupportSidebarModel = new \App\Models\HrSupportTicket($sidebarPdo);
+                        $admSupStats = $hrSupportSidebarModel->getAdminDashboardStats();
+                        $sidebarHrSupportOpenCount = (int)($admSupStats['total_open'] ?? 0);
+                    } elseif (isset($hrAdminSupportStats) && is_array($hrAdminSupportStats) && array_key_exists('open', $hrAdminSupportStats)) {
+                        $sidebarHrToAdminOpenCount = (int)$hrAdminSupportStats['open'];
+                    } else {
+                        $hrSupportSidebarModel = new \App\Models\HrSupportTicket($sidebarPdo);
+                        $hrSupStats = $hrSupportSidebarModel->getHrUserSummaryStats($sidebarUid);
+                        $sidebarHrToAdminOpenCount = (int)($hrSupStats['open'] ?? 0);
+                    }
+                } catch (\Throwable $e) {
+                    $sidebarSupportOpenCount = 0;
+                    $sidebarHrSupportOpenCount = 0;
+                    $sidebarHrToAdminOpenCount = 0;
+                }
+            } elseif ($sidebarEmpId > 0) {
+                // Single batched round-trip for employee badges + profile context (4 RTTs -> 1 RTT)
+                $empBatchStmt = $sidebarPdo->prepare(
+                    "SELECT
+                        (SELECT COUNT(*) FROM notifications WHERE user_id = :uid AND is_read = 0) AS unread_count,
+                        (SELECT COUNT(*) FROM leave_requests WHERE employee_id = :eid1 AND status = 'Pending') AS pending_leaves,
+                        (SELECT COUNT(*) FROM support_tickets WHERE employee_id = :eid2 AND status IN ('Submitted', 'Under Review', 'Waiting for Employee')) AS support_open,
+                        e.department_id,
+                        e.employment_status
+                     FROM employees e
+                     WHERE e.id = :eid3
+                     LIMIT 1"
+                );
+                $empBatchStmt->execute([
+                    ':uid'  => $sidebarUid,
+                    ':eid1' => $sidebarEmpId,
+                    ':eid2' => $sidebarEmpId,
+                    ':eid3' => $sidebarEmpId,
+                ]);
+                $empRowData = $empBatchStmt->fetch(\PDO::FETCH_ASSOC);
+                if (is_array($empRowData)) {
+                    $sidebarUnreadCount = (int)($empRowData['unread_count'] ?? 0);
+                    $sidebarPendingCount = (int)($empRowData['pending_leaves'] ?? 0);
+                    $sidebarSupportOpenCount = (int)($empRowData['support_open'] ?? 0);
+                    try {
+                        $sidebarUnreadAnnouncementsCount = (new \App\Infrastructure\Persistence\Announcement\MySqlAnnouncementRepository($sidebarPdo))
+                            ->countUnreadForEmployee(
+                                $sidebarEmpId,
+                                $empRowData['department_id'] !== null ? (int)$empRowData['department_id'] : null,
+                                (string)($empRowData['employment_status'] ?? 'Active')
+                            );
+                    } catch (\Throwable $e) {
+                        $sidebarUnreadAnnouncementsCount = 0;
+                    }
+                }
             } else {
-                $hrSupStats = $hrSupportSidebarModel->getHrUserSummaryStats((int)currentUserId());
-                $sidebarHrToAdminOpenCount = (int)($hrSupStats['open'] ?? 0);
+                $sidebarUnreadCount = (new \App\Models\Notification($sidebarPdo))->getUnreadCount($sidebarUid);
+            }
+
+            if (!$isTestingEnv && session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['_sidebar_badges'] = [
+                    'uid'                  => $sidebarUid,
+                    'role'                 => $rawRole,
+                    'ts'                   => $sidebarNow,
+                    'unread'               => $sidebarUnreadCount,
+                    'pending_leaves'       => $sidebarPendingCount,
+                    'pending_corrections'  => $sidebarCorrectionPendingCount,
+                    'support_open'         => $sidebarSupportOpenCount,
+                    'hr_support_open'      => $sidebarHrSupportOpenCount,
+                    'hr_to_admin_open'     => $sidebarHrToAdminOpenCount,
+                    'unread_announcements' => $sidebarUnreadAnnouncementsCount,
+                ];
             }
         } catch (\Throwable $e) {
-            $sidebarSupportOpenCount = 0;
-            $sidebarHrSupportOpenCount = 0;
-            $sidebarHrToAdminOpenCount = 0;
-        }
-    } elseif (!empty($user['employee_id'])) {
-        try {
-            $sidebarSupportOpenCount = (new \App\Models\SupportTicket())->countOpenByEmployee((int)$user['employee_id']);
-        } catch (\Throwable $e) {
-            $sidebarSupportOpenCount = 0;
-        }
-        try {
-            $empSidebarPdo = \Core\Database::getInstance()->getConnection();
-            $empRowStmt = $empSidebarPdo->prepare('SELECT department_id, employment_status FROM employees WHERE id = :eid LIMIT 1');
-            $empRowStmt->execute(['eid' => (int)$user['employee_id']]);
-            $empRowData = $empRowStmt->fetch(\PDO::FETCH_ASSOC);
-            if ($empRowData) {
-                $sidebarUnreadAnnouncementsCount = (new \App\Infrastructure\Persistence\Announcement\MySqlAnnouncementRepository($empSidebarPdo))
-                    ->countUnreadForEmployee(
-                        (int)$user['employee_id'],
-                        $empRowData['department_id'] !== null ? (int)$empRowData['department_id'] : null,
-                        (string)($empRowData['employment_status'] ?? 'Active')
-                    );
-            }
-        } catch (\Throwable $e) {
-            $sidebarUnreadAnnouncementsCount = 0;
+            // Non-fatal sidebar badge fallback
         }
     }
 }

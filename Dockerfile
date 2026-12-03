@@ -41,8 +41,8 @@ RUN if [ "$INSTALL_XDEBUG" = "true" ]; then \
     fi \
     && rm -f /tmp/xdebug.ini
 
-# Enable Apache modules (mod_rewrite, mod_headers)
-RUN a2enmod rewrite headers
+# Enable Apache modules (rewrite, headers, gzip compression, asset caching, and WebSocket reverse proxy)
+RUN a2enmod rewrite headers deflate expires proxy proxy_http proxy_wstunnel
 
 # Copy Apache VirtualHost configuration
 COPY docker/apache/000-default.conf /etc/apache2/sites-available/000-default.conf

@@ -24,7 +24,19 @@ services:
       - key: STEP_UP_WINDOW
         value: "900"
       - key: WS_ENABLED
-        value: "false"
+        value: "true"
+      - key: WS_EMBEDDED
+        value: "true"
+      - key: WS_LISTEN_HOST
+        value: 127.0.0.1
+      - key: WS_PORT
+        value: "8090"
+      - key: WS_PATH
+        value: /ws
+      - key: WS_POLL_INTERVAL
+        value: "2.0"
+      - key: WS_TRUSTED_PROXIES
+        value: 127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10
       - key: TRUSTED_PROXIES
         value: 127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,100.64.0.0/10
       - key: DB_DRIVER
@@ -33,6 +45,8 @@ services:
         value: utf8mb4
       - key: DB_SSL_MODE
         value: required
+      - key: DB_PERSISTENT
+        value: "true"
       # Render Free blocks outbound SMTP ports 25/465/587, so use HTTPS API ('brevo' or 'resend')
       - key: MAIL_DRIVER
         value: brevo
