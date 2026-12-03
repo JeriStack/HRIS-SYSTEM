@@ -11,9 +11,8 @@ from dotenv import load_dotenv
 E2E_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = E2E_ROOT.parent
 
-# Load .env if present in e2e-tests or repo root
+# Load e2e-tests/.env ONLY (never root .env, which may hold remote/cloud DB credentials)
 load_dotenv(E2E_ROOT / ".env")
-load_dotenv(REPO_ROOT / ".env")
 
 class Settings:
     # Target Application URL (defaults to running local Docker Nginx stack on port 8080)

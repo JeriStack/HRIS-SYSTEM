@@ -426,6 +426,9 @@ class TestPublicPasswordRecoveryEndToEnd:
     """Verifies Forgot Password -> Mailpit link -> Reset Password -> Device Revocation -> Fresh OTP."""
 
     def test_forgot_reset_revokes_trusted_device_and_forces_fresh_otp(self, driver):
+        if not AuthHelper.is_email_otp_enabled():
+            pytest.skip("Email OTP is currently disabled in system_settings (auth_otp_enabled=0).")
+
         temp_user = _create_temp_employee_user()
         if temp_user is None:
             pytest.skip(f"Seeded reference account {settings.EMP_EMAIL} missing.")

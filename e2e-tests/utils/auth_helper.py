@@ -248,36 +248,77 @@ class AuthHelper:
             conn.close()
 
     @classmethod
-    def wait_for_otp_redirect_or_raise(cls, login_page: LoginPage, email: str, timeout: int = 15) -> None:
+    def is_email_otp_enabled(cls) -> bool:
+        """Return whether global Email OTP is enabled in system_settings (defaults to True)."""
+        conn = None
+        try:
+            conn = cls.get_db_connection()
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT setting_value FROM system_settings WHERE setting_key = 'auth_otp_enabled' LIMIT 1"
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    return True
+                val = str(row[0] if isinstance(row, tuple) else row.get("setting_value", "1")).strip().lower()
+                return val not in ("0", "false", "off", "no")
+        except Exception:
+            return True
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    @classmethod
+    def wait_for_otp_redirect_or_raise(
+        cls,
+        login_page: LoginPage,
+        email: str,
+        timeout: int = 15,
+        allowed_dashboard_path: Optional[str] = None,
+    ) -> bool:
         """
-        Wait for /login POST to redirect to /verify-otp.
-        Fails fast with the visible login error banner if authentication is rejected
-        instead of waiting the full timeout with an opaque TimeoutException.
-        Ignores hidden client validation alerts and /verify-otp success banners.
+        Wait for /login POST to redirect to /verify-otp (or directly to allowed_dashboard_path
+        when global Email OTP is disabled).
+        Returns True if /verify-otp was reached, False if redirected directly to dashboard.
+        Fails fast with the visible login error banner if authentication is rejected.
         """
         driver = login_page.driver
         try:
             WebDriverWait(driver, timeout, poll_frequency=0.1).until(
                 lambda d: "/verify-otp" in d.current_url
+                or (bool(allowed_dashboard_path) and allowed_dashboard_path in d.current_url)
                 or ("/login" in d.current_url and login_page.has_visible_error())
             )
         except TimeoutException:
+            target_desc = (
+                f"'/verify-otp' or '{allowed_dashboard_path}'"
+                if allowed_dashboard_path
+                else "'/verify-otp'"
+            )
             raise TimeoutException(
-                f"URL did not contain '/verify-otp' within {timeout}s for '{email}' "
+                f"URL did not contain {target_desc} within {timeout}s for '{email}' "
                 f"(Current: {driver.current_url})"
             )
 
-        if "/verify-otp" not in driver.current_url:
-            err_text = login_page.get_error_message(timeout=2) or "no alert banner visible"
-            raise AssertionError(
-                f"Login for '{email}' was rejected at {driver.current_url}: {err_text}"
-            )
+        if "/verify-otp" in driver.current_url:
+            return True
+
+        if allowed_dashboard_path and allowed_dashboard_path in driver.current_url:
+            return False
+
+        err_text = login_page.get_error_message(timeout=2) or "no alert banner visible"
+        raise AssertionError(
+            f"Login for '{email}' was rejected at {driver.current_url}: {err_text}"
+        )
 
     @classmethod
     def login_as_hr(cls, driver) -> HrDashboardPage:
         """
-        Completes the full 2FA login sequence as HR Administrator.
-        Navigates /login -> /verify-otp -> /hr/dashboard.
+        Completes real login as HR Administrator (with 2FA Email OTP when enabled,
+        or direct dashboard redirect when Email OTP is disabled by system policy).
         """
         with cls._account_otp_lock(settings.HR_EMAIL):
             cls.reset_otp_history(settings.HR_EMAIL)
@@ -285,25 +326,25 @@ class AuthHelper:
             login_page = LoginPage(driver).open()
             login_page.login(settings.HR_EMAIL, settings.HR_PASSWORD, role="hr")
 
-            # Wait for redirect to /verify-otp (or fail fast with visible login error)
-            cls.wait_for_otp_redirect_or_raise(login_page, settings.HR_EMAIL, timeout=15)
+            needs_otp = cls.wait_for_otp_redirect_or_raise(
+                login_page,
+                settings.HR_EMAIL,
+                timeout=15,
+                allowed_dashboard_path="/hr/dashboard",
+            )
 
-            # Synchronize test OTP challenge hash
-            cls.sync_active_otp_challenge(settings.HR_EMAIL)
-
-            # Submit OTP code through the UI
-            otp_page = OtpPage(driver)
-            otp_page.submit_otp(cls.TEST_OTP_CODE)
-
-            # Wait for successful redirect to HR dashboard
-            otp_page.wait_for_url_contains("/hr/dashboard", timeout=15)
+            if needs_otp:
+                cls.sync_active_otp_challenge(settings.HR_EMAIL)
+                otp_page = OtpPage(driver)
+                otp_page.submit_otp(cls.TEST_OTP_CODE)
+                otp_page.wait_for_url_contains("/hr/dashboard", timeout=15)
 
         cls._cache_current_session_cookie(driver, "hr")
         return HrDashboardPage(driver)
 
     @classmethod
     def ensure_logged_in_as_hr(cls, driver) -> HrDashboardPage:
-        """Reuse a verified HR session cookie if active; otherwise run full 2FA login."""
+        """Reuse a verified HR session cookie if active; otherwise run full login."""
         if cls._try_restore_cached_session(driver, "hr", "/hr/dashboard"):
             return HrDashboardPage(driver)
         return cls.login_as_hr(driver)
@@ -311,8 +352,8 @@ class AuthHelper:
     @classmethod
     def login_as_employee(cls, driver) -> EmployeeDashboardPage:
         """
-        Completes the full 2FA login sequence as Employee.
-        Navigates /login -> /verify-otp -> /employee/dashboard.
+        Completes real login as Employee (with 2FA Email OTP when enabled,
+        or direct dashboard redirect when Email OTP is disabled by system policy).
         """
         with cls._account_otp_lock(settings.EMP_EMAIL):
             cls.reset_otp_history(settings.EMP_EMAIL)
@@ -320,18 +361,18 @@ class AuthHelper:
             login_page = LoginPage(driver).open()
             login_page.login(settings.EMP_EMAIL, settings.EMP_PASSWORD, role="employee")
 
-            # Wait for redirect to /verify-otp (or fail fast with visible login error)
-            cls.wait_for_otp_redirect_or_raise(login_page, settings.EMP_EMAIL, timeout=15)
+            needs_otp = cls.wait_for_otp_redirect_or_raise(
+                login_page,
+                settings.EMP_EMAIL,
+                timeout=15,
+                allowed_dashboard_path="/employee/dashboard",
+            )
 
-            # Synchronize test OTP challenge hash
-            cls.sync_active_otp_challenge(settings.EMP_EMAIL)
-
-            # Submit OTP code through the UI
-            otp_page = OtpPage(driver)
-            otp_page.submit_otp(cls.TEST_OTP_CODE)
-
-            # Wait for successful redirect to Employee dashboard
-            otp_page.wait_for_url_contains("/employee/dashboard", timeout=15)
+            if needs_otp:
+                cls.sync_active_otp_challenge(settings.EMP_EMAIL)
+                otp_page = OtpPage(driver)
+                otp_page.submit_otp(cls.TEST_OTP_CODE)
+                otp_page.wait_for_url_contains("/employee/dashboard", timeout=15)
 
         cls._cache_current_session_cookie(driver, "employee")
         return EmployeeDashboardPage(driver)

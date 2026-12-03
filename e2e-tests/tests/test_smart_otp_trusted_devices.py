@@ -217,6 +217,9 @@ class TestSmartOtpTrustedDeviceLifecycle:
     """End-to-end verification of Smart OTP bypass, cookie security, UI, and revocation."""
 
     def test_smart_otp_trust_bypass_ui_and_revocation(self, driver):
+        if not AuthHelper.is_email_otp_enabled():
+            pytest.skip("Email OTP is currently disabled in system_settings (auth_otp_enabled=0).")
+
         temp_user = _create_temp_employee_user()
         if temp_user is None:
             pytest.skip(f"Seeded reference account {settings.EMP_EMAIL} missing in hris_db.")
