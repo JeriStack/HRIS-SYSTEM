@@ -174,15 +174,15 @@ class AuthHelper:
     def wait_for_otp_redirect_or_raise(cls, login_page: LoginPage, email: str, timeout: int = 15) -> None:
         """
         Wait for /login POST to redirect to /verify-otp.
-        Fails fast with the visible login alert text if authentication is rejected
+        Fails fast with the visible login error banner if authentication is rejected
         instead of waiting the full timeout with an opaque TimeoutException.
+        Ignores hidden client validation alerts and /verify-otp success banners.
         """
         driver = login_page.driver
         try:
             WebDriverWait(driver, timeout).until(
                 lambda d: "/verify-otp" in d.current_url
-                or bool(d.find_elements(*login_page.ALERT_ERROR))
-                or bool(d.find_elements(*login_page.ALERT_BANNER))
+                or ("/login" in d.current_url and login_page.has_visible_error())
             )
         except TimeoutException:
             raise TimeoutException(
@@ -191,7 +191,7 @@ class AuthHelper:
             )
 
         if "/verify-otp" not in driver.current_url:
-            err_text = login_page.get_error_message() or "no alert banner visible"
+            err_text = login_page.get_error_message(timeout=2) or "no alert banner visible"
             raise AssertionError(
                 f"Login for '{email}' was rejected at {driver.current_url}: {err_text}"
             )

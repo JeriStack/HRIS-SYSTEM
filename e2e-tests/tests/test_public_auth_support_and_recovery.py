@@ -370,16 +370,12 @@ class TestPublicHelpNavigationAndResponsiveUi:
             assert "Three-Role Authorization" in landing_text
             assert driver.find_elements(By.CSS_SELECTOR, "a[href$='/auth/help']")
 
-            # Login gateway compact help strip & inside-modal links
+            # Unified login pop-up card help links & auxiliary footer links
             login_page = LoginPage(driver).open()
-            assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/help']")
-            assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/forgot-password']")
+            assert driver.find_elements(By.CSS_SELECTOR, ".unified-login-card a[href$='/auth/help']")
+            assert driver.find_elements(By.CSS_SELECTOR, ".unified-login-card a[href$='/forgot-password']")
             assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/help/otp']")
             assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/support/track']")
-
-            login_page.ensure_modal_open("employee")
-            assert driver.find_elements(By.CSS_SELECTOR, "#loginModalDialog a[href$='/forgot-password']")
-            assert driver.find_elements(By.CSS_SELECTOR, ".modal-help-strip a[href$='/auth/help']")
 
             # Help Hub with all 4 core assistance options
             base.open("/auth/help")
