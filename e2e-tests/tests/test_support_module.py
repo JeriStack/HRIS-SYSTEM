@@ -227,6 +227,67 @@ class TestSupportModuleEndToEnd:
         except Exception as exc:
             print(f"[test_support_module] Non-fatal cleanup note: {exc}")
 
+    @staticmethod
+    def _ensure_hr_designated_temporarily(hr_email: str):
+        """
+        Ensure the configured HR test account can view confidential complaints during this test.
+        Returns the user_id if a temporary handler row was inserted (to remove on teardown),
+        or None if the account is already an active designated handler (e.g. hr01 in CI).
+        """
+        conn = None
+        try:
+            conn = AuthHelper.get_db_connection()
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT id FROM users WHERE email = %s LIMIT 1", (hr_email,))
+                row = cursor.fetchone()
+                if not row:
+                    return None
+                hr_user_id = int(row[0] if isinstance(row, tuple) else row["id"])
+
+                cursor.execute(
+                    "SELECT is_active, can_handle_confidential FROM support_ticket_handlers WHERE user_id = %s LIMIT 1",
+                    (hr_user_id,),
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    return None
+
+                cursor.execute(
+                    """
+                    INSERT INTO support_ticket_handlers
+                        (user_id, can_handle_confidential, is_active, designation_notes, created_at)
+                    VALUES (%s, 1, 1, 'Temporary E2E confidential handler', NOW())
+                    """,
+                    (hr_user_id,),
+                )
+                conn.commit()
+                return hr_user_id
+        except Exception as exc:
+            print(f"[test_support_module] Designated handler check note: {exc}")
+            return None
+        finally:
+            if conn is not None:
+                conn.close()
+
+    @staticmethod
+    def _remove_temporary_hr_designation(hr_user_id) -> None:
+        if not hr_user_id:
+            return
+        conn = None
+        try:
+            conn = AuthHelper.get_db_connection()
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM support_ticket_handlers WHERE user_id = %s AND designation_notes = 'Temporary E2E confidential handler'",
+                    (int(hr_user_id),),
+                )
+                conn.commit()
+        except Exception as exc:
+            print(f"[test_support_module] Temporary handler cleanup note: {exc}")
+        finally:
+            if conn is not None:
+                conn.close()
+
     def test_employee_and_hr_support_workflow_light_dark_and_mobile(self, authenticated_employee):
         """Exercises Dashboard widget, Request & Complaint creation, HR internal note isolation, closure, and responsive layout."""
         driver = authenticated_employee
@@ -237,8 +298,10 @@ class TestSupportModuleEndToEnd:
         internal_secret = f"INTERNAL_HR_SECRET_{tag}"
         public_reply = f"Public HR resolution update {tag}"
         created_ids: list[int] = []
+        temp_handler_user_id = None
 
         try:
+            temp_handler_user_id = self._ensure_hr_designated_temporarily(settings.HR_EMAIL)
             # 1. Verify Help & Support widget on Employee Dashboard
             self._set_viewport(driver, 1440, 900)
             req_links = driver.find_elements(By.CSS_SELECTOR, 'a[href*="/support/request"]')
@@ -386,3 +449,4 @@ class TestSupportModuleEndToEnd:
                 except Exception:
                     pass
             self._cleanup_e2e_tickets(created_ids)
+            self._remove_temporary_hr_designation(temp_handler_user_id)
