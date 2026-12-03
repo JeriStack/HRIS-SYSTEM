@@ -86,9 +86,13 @@
                         <span class="badge-dot" aria-hidden="true"></span> <?= e($user['status'] ?? 'Active') ?>
                     </span>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--color-border);">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--color-border); gap: 0.5rem;">
                     <span style="color: var(--color-text-muted); font-size: 0.875rem;">Two-Factor Authentication</span>
-                    <span class="badge badge-success">Enabled (Smart Email OTP)</span>
+                    <?php if (!isset($otpEnabled) || $otpEnabled): ?>
+                        <a href="<?= url('/admin/settings/auth') ?>" class="badge badge-success" style="text-decoration: none;">Enabled (Smart Email OTP)</a>
+                    <?php else: ?>
+                        <a href="<?= url('/admin/settings/auth') ?>" class="badge badge-danger" style="text-decoration: none;">Email OTP Off</a>
+                    <?php endif; ?>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.75rem; border-bottom: 1px solid var(--color-border);">
                     <span style="color: var(--color-text-muted); font-size: 0.875rem;">Account Created</span>

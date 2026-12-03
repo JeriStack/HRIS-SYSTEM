@@ -12,6 +12,7 @@ use Core\Controller;
 use Core\Session;
 use App\Models\User;
 use App\Models\EmailOtp;
+use App\Models\SystemSetting;
 use App\Models\UserTotp;
 use App\Services\AuthRiskService;
 use App\Services\MailService;
@@ -28,6 +29,7 @@ class AuthController extends Controller
     private AuthRiskService $riskService;
     private ?UserTotp $totpModel;
     private ?TotpService $totpService;
+    private ?SystemSetting $systemSetting;
 
     public function __construct(
         ?User $userModel = null,
@@ -36,7 +38,8 @@ class AuthController extends Controller
         ?TrustedDeviceService $trustedDeviceService = null,
         ?AuthRiskService $riskService = null,
         ?UserTotp $totpModel = null,
-        ?TotpService $totpService = null
+        ?TotpService $totpService = null,
+        ?SystemSetting $systemSetting = null
     ) {
         $this->userModel            = $userModel ?? new User();
         $this->otpModel             = $otpModel ?? new EmailOtp();
@@ -45,6 +48,15 @@ class AuthController extends Controller
         $this->riskService          = $riskService ?? new AuthRiskService();
         $this->totpModel            = $totpModel;
         $this->totpService          = $totpService;
+        $this->systemSetting        = $systemSetting;
+    }
+
+    private function isEmailOtpEnabled(): bool
+    {
+        if ($this->systemSetting === null) {
+            $this->systemSetting = new SystemSetting();
+        }
+        return $this->systemSetting->isOtpEnabled();
     }
 
     /**
@@ -76,6 +88,7 @@ class AuthController extends Controller
             'oldEmail'      => $oldEmail,
             'oldPortalRole' => $oldPortalRole,
             'csrfToken'     => csrf_token(),
+            'otpEnabled'    => $this->isEmailOtpEnabled(),
         ], null); // Render standalone without outer layout
     }
 
@@ -351,6 +364,29 @@ class AuthController extends Controller
             }
 
             $this->redirect('/verify-totp');
+            return;
+        }
+
+        // 10a-iii. System-Wide Email OTP Toggle (Administrator runtime policy)
+        if (!$this->isEmailOtpEnabled()) {
+            $displayName = $this->establishAuthenticatedSession(
+                $user,
+                $role,
+                'password_only',
+                null,
+                null
+            );
+
+            $this->userModel->logActivity(
+                (int)$user['id'],
+                'AUTH_LOGIN',
+                "User {$user['username']} signed in via password (Email OTP disabled by system policy) ({$role})",
+                'USER',
+                (string)$user['id']
+            );
+
+            Session::flash('success', "Welcome back, {$displayName}!");
+            $this->redirect('/dashboard');
             return;
         }
 
@@ -973,6 +1009,12 @@ class AuthController extends Controller
         if ($this->pendingSessionExpired()) {
             $this->expirePendingSession($pendingUserId);
             $this->redirect('/login');
+            return;
+        }
+
+        if (!$this->isEmailOtpEnabled()) {
+            Session::flash('error', 'Email OTP fallback is currently disabled by your administrator. Please use your authenticator app or a recovery code.');
+            $this->redirect('/verify-totp');
             return;
         }
 

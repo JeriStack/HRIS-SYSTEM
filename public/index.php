@@ -105,6 +105,7 @@ try {
     $router->get('/admin/provisioning', [AdminController::class, 'provisioning'], [AuthMiddleware::class, $adminOnly]);
     $router->get('/admin/security/events', [AdminController::class, 'securityEvents'], [AuthMiddleware::class, $adminOnly]);
     $router->get('/admin/settings/auth', [AdminController::class, 'authSettings'], [AuthMiddleware::class, $adminOnly]);
+    $router->post('/admin/settings/auth/otp', [AdminController::class, 'updateOtpSetting'], [AuthMiddleware::class, $adminOnly, CsrfMiddleware::class]);
     $router->get('/admin/settings', [AdminController::class, 'generalSettings'], [AuthMiddleware::class, $adminOnly]);
     $router->get('/admin/system-health', [AdminController::class, 'systemHealth'], [AuthMiddleware::class, $adminOnly]);
     $router->get('/admin/settings/notifications', [AdminController::class, 'notificationSettings'], [AuthMiddleware::class, $adminOnly]);
