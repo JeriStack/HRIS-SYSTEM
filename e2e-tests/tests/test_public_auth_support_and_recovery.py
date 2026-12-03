@@ -45,7 +45,7 @@ def _mailpit_get_json(path: str, timeout: int = 15, attempts: int = 3) -> Dict[s
         except requests.RequestException as exc:
             last_exc = exc
             if attempt + 1 < attempts:
-                time.sleep(1.0)
+                time.sleep(0.25)
     raise last_exc  # type: ignore[misc]
 
 
@@ -81,7 +81,7 @@ def _wait_for_mail_matching(
             if needle not in subject.lower():
                 continue
             return _mailpit_get_json(f"message/{msg_id}"), msg_id
-        time.sleep(0.4)
+        time.sleep(0.15)
     raise TimeoutError(
         f"Timed out after {timeout}s waiting for Mailpit email matching '{subject_substring}' to {email}."
     )

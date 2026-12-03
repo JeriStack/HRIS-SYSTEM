@@ -4,12 +4,21 @@ Assists end-to-end tests by completing real 2FA Email OTP challenges through sta
 Never bypasses authentication; respects CSRF, password hashing, and role checks.
 """
 
+import hashlib
+import os
+import tempfile
 import time
 import uuid
-from typing import Any, Dict, Optional
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, Optional
 import pymysql
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
+
+try:
+    import fcntl
+except ImportError:  # Windows local runs
+    fcntl = None  # type: ignore[assignment]
 
 from config.settings import settings
 from pages.login_page import LoginPage
@@ -21,6 +30,11 @@ from pages.employee_dashboard_page import EmployeeDashboardPage
 class AuthHelper:
     """Manages real 2FA authentication flows in end-to-end test scenarios."""
 
+    # Per-worker authenticated PHPSESSID cookie cache keyed by role ('hr' / 'employee').
+    # Avoids repeating identical 2FA logins across read/workflow tests while keeping
+    # real PHP sessions, CSRF tokens, RBAC, and automatic re-login on sign-out.
+    _SESSION_COOKIES: Dict[str, Dict[str, Any]] = {}
+
     # Precomputed bcrypt hash of "123456" for secure test verification without SMTP delays
     TEST_OTP_CODE = "123456"
     TEST_OTP_HASH = "$2y$12$ulJbdifoB.gRFKTXXIeQpuouOakUnwRNFbM7ZuWs9EBecPrZEb0zG"
@@ -29,6 +43,69 @@ class AuthHelper:
     # Used by isolated temp-user tests so they never break if david.cruz's DB password changes.
     SEED_EMP_PASSWORD = "Employee@123"
     SEED_EMP_PASSWORD_HASH = "$2y$12$Rn6ZSP6XUZESPhtJMn1woeH7QCGhpMjiOy6SlKlDjhT5qa6BmwNvK"
+
+    @classmethod
+    @contextmanager
+    def _account_otp_lock(cls, user_email: str) -> Iterator[None]:
+        """Serialize OTP challenge reset/sync across parallel xdist workers for the same account."""
+        if fcntl is None:
+            yield
+            return
+        digest = hashlib.sha256(user_email.lower().encode("utf-8")).hexdigest()[:16]
+        lock_path = os.path.join(tempfile.gettempdir(), f"nexora_e2e_otp_{digest}.lock")
+        lock_file = open(lock_path, "w")
+        try:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_file.close()
+
+    @classmethod
+    def invalidate_cached_session(cls, role: Optional[str] = None) -> None:
+        """Clear cached PHPSESSID cookie for one role (or all roles)."""
+        if role is None:
+            cls._SESSION_COOKIES.clear()
+        else:
+            cls._SESSION_COOKIES.pop(role.lower(), None)
+
+    @classmethod
+    def _cache_current_session_cookie(cls, driver, role: str) -> None:
+        cookie = driver.get_cookie("PHPSESSID")
+        if cookie and cookie.get("value"):
+            cls._SESSION_COOKIES[role.lower()] = {
+                "name": cookie["name"],
+                "value": cookie["value"],
+                "path": cookie.get("path") or "/",
+                "httpOnly": bool(cookie.get("httpOnly", True)),
+                "sameSite": cookie.get("sameSite") or "Lax",
+            }
+
+    @classmethod
+    def _try_restore_cached_session(cls, driver, role: str, dashboard_path: str) -> bool:
+        """Restore a cached PHPSESSID cookie on the app origin and verify it lands on the dashboard."""
+        cached = cls._SESSION_COOKIES.get(role.lower())
+        if not cached:
+            return False
+
+        try:
+            # Lightweight same-origin hit so WebDriver accepts add_cookie without rendering HTML
+            driver.get(f"{settings.BASE_URL}/health")
+            driver.delete_all_cookies()
+            driver.add_cookie(cached)
+            driver.get(f"{settings.BASE_URL}{dashboard_path}")
+            WebDriverWait(driver, 8, poll_frequency=0.1).until(
+                lambda d: dashboard_path in d.current_url or "/login" in d.current_url
+            )
+            if dashboard_path in driver.current_url:
+                return True
+        except Exception:
+            pass
+
+        cls.invalidate_cached_session(role)
+        return False
 
     @classmethod
     def get_db_connection(cls):
@@ -180,7 +257,7 @@ class AuthHelper:
         """
         driver = login_page.driver
         try:
-            WebDriverWait(driver, timeout).until(
+            WebDriverWait(driver, timeout, poll_frequency=0.1).until(
                 lambda d: "/verify-otp" in d.current_url
                 or ("/login" in d.current_url and login_page.has_visible_error())
             )
@@ -202,24 +279,34 @@ class AuthHelper:
         Completes the full 2FA login sequence as HR Administrator.
         Navigates /login -> /verify-otp -> /hr/dashboard.
         """
-        cls.reset_otp_history(settings.HR_EMAIL)
+        with cls._account_otp_lock(settings.HR_EMAIL):
+            cls.reset_otp_history(settings.HR_EMAIL)
 
-        login_page = LoginPage(driver).open()
-        login_page.login(settings.HR_EMAIL, settings.HR_PASSWORD, role="hr")
+            login_page = LoginPage(driver).open()
+            login_page.login(settings.HR_EMAIL, settings.HR_PASSWORD, role="hr")
 
-        # Wait for redirect to /verify-otp (or fail fast with visible login error)
-        cls.wait_for_otp_redirect_or_raise(login_page, settings.HR_EMAIL, timeout=15)
+            # Wait for redirect to /verify-otp (or fail fast with visible login error)
+            cls.wait_for_otp_redirect_or_raise(login_page, settings.HR_EMAIL, timeout=15)
 
-        # Synchronize test OTP challenge hash
-        cls.sync_active_otp_challenge(settings.HR_EMAIL)
+            # Synchronize test OTP challenge hash
+            cls.sync_active_otp_challenge(settings.HR_EMAIL)
 
-        # Submit OTP code through the UI
-        otp_page = OtpPage(driver)
-        otp_page.submit_otp(cls.TEST_OTP_CODE)
+            # Submit OTP code through the UI
+            otp_page = OtpPage(driver)
+            otp_page.submit_otp(cls.TEST_OTP_CODE)
 
-        # Wait for successful redirect to HR dashboard
-        otp_page.wait_for_url_contains("/hr/dashboard", timeout=15)
+            # Wait for successful redirect to HR dashboard
+            otp_page.wait_for_url_contains("/hr/dashboard", timeout=15)
+
+        cls._cache_current_session_cookie(driver, "hr")
         return HrDashboardPage(driver)
+
+    @classmethod
+    def ensure_logged_in_as_hr(cls, driver) -> HrDashboardPage:
+        """Reuse a verified HR session cookie if active; otherwise run full 2FA login."""
+        if cls._try_restore_cached_session(driver, "hr", "/hr/dashboard"):
+            return HrDashboardPage(driver)
+        return cls.login_as_hr(driver)
 
     @classmethod
     def login_as_employee(cls, driver) -> EmployeeDashboardPage:
@@ -227,21 +314,31 @@ class AuthHelper:
         Completes the full 2FA login sequence as Employee.
         Navigates /login -> /verify-otp -> /employee/dashboard.
         """
-        cls.reset_otp_history(settings.EMP_EMAIL)
+        with cls._account_otp_lock(settings.EMP_EMAIL):
+            cls.reset_otp_history(settings.EMP_EMAIL)
 
-        login_page = LoginPage(driver).open()
-        login_page.login(settings.EMP_EMAIL, settings.EMP_PASSWORD, role="employee")
+            login_page = LoginPage(driver).open()
+            login_page.login(settings.EMP_EMAIL, settings.EMP_PASSWORD, role="employee")
 
-        # Wait for redirect to /verify-otp (or fail fast with visible login error)
-        cls.wait_for_otp_redirect_or_raise(login_page, settings.EMP_EMAIL, timeout=15)
+            # Wait for redirect to /verify-otp (or fail fast with visible login error)
+            cls.wait_for_otp_redirect_or_raise(login_page, settings.EMP_EMAIL, timeout=15)
 
-        # Synchronize test OTP challenge hash
-        cls.sync_active_otp_challenge(settings.EMP_EMAIL)
+            # Synchronize test OTP challenge hash
+            cls.sync_active_otp_challenge(settings.EMP_EMAIL)
 
-        # Submit OTP code through the UI
-        otp_page = OtpPage(driver)
-        otp_page.submit_otp(cls.TEST_OTP_CODE)
+            # Submit OTP code through the UI
+            otp_page = OtpPage(driver)
+            otp_page.submit_otp(cls.TEST_OTP_CODE)
 
-        # Wait for successful redirect to Employee dashboard
-        otp_page.wait_for_url_contains("/employee/dashboard", timeout=15)
+            # Wait for successful redirect to Employee dashboard
+            otp_page.wait_for_url_contains("/employee/dashboard", timeout=15)
+
+        cls._cache_current_session_cookie(driver, "employee")
         return EmployeeDashboardPage(driver)
+
+    @classmethod
+    def ensure_logged_in_as_employee(cls, driver) -> EmployeeDashboardPage:
+        """Reuse a verified Employee session cookie if active; otherwise run full 2FA login."""
+        if cls._try_restore_cached_session(driver, "employee", "/employee/dashboard"):
+            return EmployeeDashboardPage(driver)
+        return cls.login_as_employee(driver)

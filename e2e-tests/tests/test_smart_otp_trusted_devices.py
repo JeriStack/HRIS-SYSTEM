@@ -35,7 +35,7 @@ def _mailpit_get_json(path: str, timeout: int = 15, attempts: int = 3) -> Dict[s
         except requests.RequestException as exc:
             last_exc = exc
             if attempt + 1 < attempts:
-                time.sleep(1.0)
+                time.sleep(0.25)
     raise last_exc  # type: ignore[misc]
 
 
@@ -85,7 +85,7 @@ def _wait_for_new_otp_code(
             match = re.search(r"\b(\d{6})\b", plain)
             if match:
                 return match.group(1), msg_id
-        time.sleep(0.4)
+        time.sleep(0.15)
     raise TimeoutError(f"Timed out after {timeout}s waiting for OTP email to {email} in Mailpit.")
 
 
@@ -292,7 +292,7 @@ class TestSmartOtpTrustedDeviceLifecycle:
             assert "/verify-otp" not in driver.current_url
 
             # Ensure NO extra OTP email was sent on trusted login and validator rotated
-            time.sleep(0.8)
+            time.sleep(0.3)
             assert len(_fetch_mailpit_otp_messages_for(temp_email)) == 1, (
                 "Trusted-device login must NOT send an unnecessary Email OTP."
             )
