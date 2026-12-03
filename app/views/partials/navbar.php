@@ -53,10 +53,14 @@ if (isAuthenticated()) {
     $rtConfig = \App\Realtime\RealtimeConfig::fromEnvironment();
     $rtEnabled = $rtConfig->enabled;
     $rtWsUrl = $rtConfig->browserUrl((string)config('config.base_url', ''));
-    try {
-        $rtUnread = (new \App\Models\Notification())->getUnreadCount((int)currentUserId());
-    } catch (\Throwable $e) {
-        $rtUnread = 0;
+    if (isset($sidebarUnreadCount) && is_int($sidebarUnreadCount)) {
+        $rtUnread = $sidebarUnreadCount;
+    } else {
+        try {
+            $rtUnread = (new \App\Models\Notification())->getUnreadCount((int)currentUserId());
+        } catch (\Throwable $e) {
+            $rtUnread = 0;
+        }
     }
 }
 ?>

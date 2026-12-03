@@ -111,6 +111,15 @@ class Session
     }
 
     /**
+     * Per-request memoization cache for verifyAuthenticatedAccountState() so
+     * stacked middleware (Auth + Role + Permission) never query MySQL 3x per request.
+     * Disabled in CLI/testing so multi-step tests always inspect fresh DB state.
+     *
+     * @var array<string, bool>
+     */
+    private static array $verifiedAuthCache = [];
+
+    /**
      * Re-verify the currently authenticated session against live server-side account state.
      * Immediately invalidates the session if the user was deactivated, their employee record
      * was deactivated, their role changed, or their password hash changed.
@@ -126,6 +135,12 @@ class Session
         $sessionUser = $_SESSION['user'];
         $userId = (int)$sessionUser['id'];
         $sessionRole = strtolower(trim((string)($sessionUser['role'] ?? '')));
+        $fingerprint = (string)($sessionUser['auth_fingerprint'] ?? '');
+        $canMemoize = (PHP_SAPI !== 'cli' && getenv('APP_ENV') !== 'testing');
+        $cacheKey = "{$userId}|{$sessionRole}|{$fingerprint}";
+        if ($canMemoize && isset(self::$verifiedAuthCache[$cacheKey])) {
+            return self::$verifiedAuthCache[$cacheKey];
+        }
 
         // Strictly enforce valid application roles (Admin, HR, and Employee)
         if (!in_array($sessionRole, ['admin', 'hr', 'employee'], true)) {
@@ -189,6 +204,10 @@ class Session
             error_log('[Session::verifyAuthenticatedAccountState] ' . $e->getMessage());
         }
 
+        if ($canMemoize) {
+            self::$verifiedAuthCache[$cacheKey] = true;
+        }
+
         return true;
     }
 
@@ -197,6 +216,8 @@ class Session
      */
     public static function invalidateAuthenticatedUser(?string $flashError = null): void
     {
+        self::$verifiedAuthCache = [];
+
         if (class_exists(\App\Services\RealtimeTicketService::class)) {
             \App\Services\RealtimeTicketService::revokeCurrentSession();
         }

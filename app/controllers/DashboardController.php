@@ -175,12 +175,19 @@ class DashboardController extends Controller
      */
     public function hrDashboard(): void
     {
-        // Fetch real aggregated metrics from the database
+        // Fetch real aggregated metrics in a single SQL round-trip (4 RTTs -> 1 RTT)
+        $kpiRow = $this->pdo->query(
+            "SELECT
+                (SELECT COUNT(*) FROM employees WHERE employment_status = 'Active') AS total_employees,
+                (SELECT COUNT(*) FROM departments) AS total_departments,
+                (SELECT COUNT(*) FROM leave_requests WHERE status = 'Pending') AS pending_leaves,
+                (SELECT COUNT(*) FROM positions) AS total_positions"
+        )->fetch(PDO::FETCH_ASSOC) ?: [];
         $metrics = [
-            'total_employees'  => (int)$this->pdo->query("SELECT COUNT(*) FROM employees WHERE employment_status = 'Active'")->fetchColumn(),
-            'total_departments' => (int)$this->pdo->query("SELECT COUNT(*) FROM departments")->fetchColumn(),
-            'pending_leaves'   => (int)$this->pdo->query("SELECT COUNT(*) FROM leave_requests WHERE status = 'Pending'")->fetchColumn(),
-            'total_positions'  => (int)$this->pdo->query("SELECT COUNT(*) FROM positions")->fetchColumn(),
+            'total_employees'   => (int)($kpiRow['total_employees'] ?? 0),
+            'total_departments' => (int)($kpiRow['total_departments'] ?? 0),
+            'pending_leaves'    => (int)($kpiRow['pending_leaves'] ?? 0),
+            'total_positions'   => (int)($kpiRow['total_positions'] ?? 0),
         ];
 
         $supportOverview = [
