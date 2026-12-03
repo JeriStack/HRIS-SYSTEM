@@ -65,6 +65,8 @@ services:
         generateValue: true
       - key: PUBLIC_SUPPORT_PEPPER
         generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
       - key: MAIL_API_KEY
         sync: false
       - key: MAIL_FROM_ADDRESS
