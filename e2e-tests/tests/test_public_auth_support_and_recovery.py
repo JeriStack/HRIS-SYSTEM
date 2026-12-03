@@ -45,7 +45,7 @@ def _mailpit_get_json(path: str, timeout: int = 15, attempts: int = 3) -> Dict[s
         except requests.RequestException as exc:
             last_exc = exc
             if attempt + 1 < attempts:
-                time.sleep(1.0)
+                time.sleep(0.25)
     raise last_exc  # type: ignore[misc]
 
 
@@ -81,7 +81,7 @@ def _wait_for_mail_matching(
             if needle not in subject.lower():
                 continue
             return _mailpit_get_json(f"message/{msg_id}"), msg_id
-        time.sleep(0.4)
+        time.sleep(0.15)
     raise TimeoutError(
         f"Timed out after {timeout}s waiting for Mailpit email matching '{subject_substring}' to {email}."
     )
@@ -370,16 +370,12 @@ class TestPublicHelpNavigationAndResponsiveUi:
             assert "Three-Role Authorization" in landing_text
             assert driver.find_elements(By.CSS_SELECTOR, "a[href$='/auth/help']")
 
-            # Login gateway compact help strip & inside-modal links
+            # Unified login pop-up card help links & auxiliary footer links
             login_page = LoginPage(driver).open()
-            assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/help']")
-            assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/forgot-password']")
+            assert driver.find_elements(By.CSS_SELECTOR, ".unified-login-card a[href$='/auth/help']")
+            assert driver.find_elements(By.CSS_SELECTOR, ".unified-login-card a[href$='/forgot-password']")
             assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/help/otp']")
             assert driver.find_elements(By.CSS_SELECTOR, ".auth-help-links a[href$='/auth/support/track']")
-
-            login_page.ensure_modal_open("employee")
-            assert driver.find_elements(By.CSS_SELECTOR, "#loginModalDialog a[href$='/forgot-password']")
-            assert driver.find_elements(By.CSS_SELECTOR, ".modal-help-strip a[href$='/auth/help']")
 
             # Help Hub with all 4 core assistance options
             base.open("/auth/help")
@@ -430,6 +426,9 @@ class TestPublicPasswordRecoveryEndToEnd:
     """Verifies Forgot Password -> Mailpit link -> Reset Password -> Device Revocation -> Fresh OTP."""
 
     def test_forgot_reset_revokes_trusted_device_and_forces_fresh_otp(self, driver):
+        if not AuthHelper.is_email_otp_enabled():
+            pytest.skip("Email OTP is currently disabled in system_settings (auth_otp_enabled=0).")
+
         temp_user = _create_temp_employee_user()
         if temp_user is None:
             pytest.skip(f"Seeded reference account {settings.EMP_EMAIL} missing.")

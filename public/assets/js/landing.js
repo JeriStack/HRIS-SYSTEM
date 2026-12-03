@@ -392,4 +392,252 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   initScrollReveal();
+
+  /* --------------------------------------------------------------------------
+     7. Native Top-Layer Unified Login Pop-Up Dialog (Modern Web Guidance)
+     -------------------------------------------------------------------------- */
+
+  const loginDialog = document.getElementById("unifiedLoginDialog");
+  if (loginDialog && typeof loginDialog.showModal === "function") {
+    const loginCloseBtn = document.getElementById("landingLoginCloseBtn");
+    const loginForm = document.getElementById("landingLoginForm");
+    const emailInput = document.getElementById("landingLoginEmail");
+    const passwordInput = document.getElementById("landingLoginPassword");
+    const emailError = document.getElementById("landingLoginEmailError");
+    const passwordError = document.getElementById("landingLoginPasswordError");
+    const alertBox = document.getElementById("landingLoginAlert");
+    const alertMsg = document.getElementById("landingLoginAlertMessage");
+    const togglePwBtn = document.getElementById("landingTogglePasswordBtn");
+    const submitBtn = document.getElementById("landingLoginSubmitBtn");
+    const submitText = document.getElementById("landingLoginSubmitText");
+
+    let isSubmitting = false;
+    let supportsDisplayTransition;
+
+    const canTransitionDisplay = () => {
+      if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+      if (
+        !window.CSS?.supports?.("transition-behavior", "allow-discrete") ||
+        !document.body
+      ) {
+        supportsDisplayTransition = false;
+        return false;
+      }
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "transition: display 1s allow-discrete !important; display: block;";
+      document.body.appendChild(probe);
+      window.getComputedStyle(probe).display;
+      probe.style.display = "none";
+      supportsDisplayTransition =
+        window.getComputedStyle(probe).display === "block";
+      probe.remove();
+      return supportsDisplayTransition;
+    };
+
+    const supportsTopLayerExit = () =>
+      Boolean(window.CSS?.supports?.("overlay", "auto") && canTransitionDisplay());
+
+    const closeTopLayerDialog = async () => {
+      if (!loginDialog.open) return;
+      if (!supportsTopLayerExit()) {
+        loginDialog.setAttribute("data-closing", "");
+        const animations =
+          typeof loginDialog.getAnimations === "function"
+            ? loginDialog.getAnimations({ subtree: true })
+            : [];
+        if (animations.length > 0) {
+          await Promise.race([
+            Promise.allSettled(animations.map((a) => a.finished)),
+            new Promise((resolve) => window.setTimeout(resolve, 400)),
+          ]);
+        }
+        if (!loginDialog.hasAttribute("data-closing")) return;
+        loginDialog.removeAttribute("data-closing");
+      }
+      loginDialog.close();
+    };
+
+    const setFieldError = (input, errEl, message) => {
+      if (!input || !errEl) return;
+      if (message) {
+        input.setAttribute("aria-invalid", "true");
+        errEl.textContent = message;
+        errEl.hidden = false;
+      } else {
+        input.removeAttribute("aria-invalid");
+        errEl.textContent = "";
+        errEl.hidden = true;
+      }
+    };
+
+    const setAlertMessage = (message) => {
+      if (!alertBox || !alertMsg) return;
+      if (message) {
+        alertMsg.textContent = message;
+        alertBox.hidden = false;
+      } else {
+        alertMsg.textContent = "";
+        alertBox.hidden = true;
+      }
+    };
+
+    const resetDialogFormState = () => {
+      isSubmitting = false;
+      setFieldError(emailInput, emailError, "");
+      setFieldError(passwordInput, passwordError, "");
+      setAlertMessage("");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove("is-submitting");
+      }
+      if (submitText) {
+        submitText.textContent = "Sign In";
+      }
+    };
+
+    document.querySelectorAll("[data-open-login-modal]").forEach((trigger) => {
+      trigger.addEventListener("click", (event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        event.preventDefault();
+        closeMobileNavigation();
+        loginDialog.removeAttribute("data-closing");
+        resetDialogFormState();
+        if (!loginDialog.open) {
+          loginDialog.showModal();
+        }
+      });
+    });
+
+    if (loginCloseBtn) {
+      loginCloseBtn.addEventListener("click", () => {
+        closeTopLayerDialog();
+      });
+    }
+
+    // Route native Esc / light-dismiss cancel through exit animation fallback
+    loginDialog.addEventListener("cancel", (event) => {
+      if (!supportsTopLayerExit()) {
+        event.preventDefault();
+        closeTopLayerDialog();
+      }
+    });
+
+    // Safari fallback for closedby="any" light dismiss (pointer press + release outside rect)
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e) => {
+        const r = loginDialog.getBoundingClientRect();
+        return (
+          e.clientX < r.left ||
+          e.clientX > r.right ||
+          e.clientY < r.top ||
+          e.clientY > r.bottom
+        );
+      };
+      let pressedOutside = false;
+      loginDialog.addEventListener("pointerdown", (e) => {
+        pressedOutside = isOutsideDialog(e);
+      });
+      loginDialog.addEventListener("pointerup", (e) => {
+        if (pressedOutside && isOutsideDialog(e)) {
+          closeTopLayerDialog();
+        }
+        pressedOutside = false;
+      });
+    }
+
+    loginDialog.addEventListener("close", () => {
+      loginDialog.returnValue = "";
+      loginDialog.removeAttribute("data-closing");
+      resetDialogFormState();
+    });
+
+    if (togglePwBtn && passwordInput) {
+      togglePwBtn.addEventListener("click", () => {
+        const reveal = passwordInput.getAttribute("type") === "password";
+        passwordInput.setAttribute("type", reveal ? "text" : "password");
+        togglePwBtn.setAttribute("data-visible", String(reveal));
+        togglePwBtn.setAttribute("aria-pressed", String(reveal));
+        const label = reveal ? "Hide password" : "Show password";
+        togglePwBtn.setAttribute("aria-label", label);
+        togglePwBtn.setAttribute("title", label);
+      });
+    }
+
+    if (emailInput) {
+      emailInput.addEventListener("input", () => {
+        if (emailInput.getAttribute("aria-invalid") === "true") {
+          setFieldError(emailInput, emailError, "");
+          setAlertMessage("");
+        }
+      });
+    }
+
+    if (passwordInput) {
+      passwordInput.addEventListener("input", () => {
+        if (passwordInput.getAttribute("aria-invalid") === "true") {
+          setFieldError(passwordInput, passwordError, "");
+          setAlertMessage("");
+        }
+      });
+    }
+
+    if (loginForm && submitBtn) {
+      loginForm.addEventListener("submit", (event) => {
+        if (isSubmitting) {
+          event.preventDefault();
+          return;
+        }
+
+        const emailVal = emailInput ? emailInput.value.trim() : "";
+        const passwordVal = passwordInput ? passwordInput.value : "";
+        let firstInvalid = null;
+
+        if (!emailVal) {
+          setFieldError(emailInput, emailError, "Please enter your email address.");
+          firstInvalid = firstInvalid || emailInput;
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+          setFieldError(emailInput, emailError, "Please enter a valid email address.");
+          firstInvalid = firstInvalid || emailInput;
+        } else {
+          setFieldError(emailInput, emailError, "");
+        }
+
+        if (!passwordVal) {
+          setFieldError(passwordInput, passwordError, "Please enter your password.");
+          firstInvalid = firstInvalid || passwordInput;
+        } else {
+          setFieldError(passwordInput, passwordError, "");
+        }
+
+        if (firstInvalid) {
+          event.preventDefault();
+          setAlertMessage("Please check the highlighted fields before signing in.");
+          firstInvalid.focus();
+          return;
+        }
+
+        setAlertMessage("");
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitBtn.classList.add("is-submitting");
+        if (submitText) {
+          submitText.textContent = "Signing in...";
+        }
+      });
+    }
+
+    window.addEventListener("pageshow", () => {
+      resetDialogFormState();
+    });
+  }
 });

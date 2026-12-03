@@ -24,6 +24,7 @@ return [
     'timezone'                     => getenv('TIMEZONE') ?: 'Asia/Manila',
     'session_lifetime'             => (int)(getenv('SESSION_LIFETIME') ?: 1800), // 30 minutes inactivity timeout
     'session_absolute_lifetime'    => (int)(getenv('SESSION_ABSOLUTE_LIFETIME') ?: 43200), // 12 hours absolute timeout
+    'remember_me_lifetime'         => (int)(getenv('REMEMBER_ME_LIFETIME') ?: 604800), // 7 days when Remember me is checked
     'step_up_window'               => (int)(getenv('STEP_UP_WINDOW') ?: 900), // 15 minutes step-up window
     'login_rate_limit_max_account' => (int)(getenv('LOGIN_RATE_LIMIT_MAX_ACCOUNT') ?: 5),
     'login_rate_limit_max_ip'      => (int)(getenv('LOGIN_RATE_LIMIT_MAX_IP') ?: 15),

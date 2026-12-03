@@ -35,10 +35,12 @@ class BasePage:
         self.driver.get(url)
         return self
 
+    POLL_INTERVAL = 0.1
+
     def find(self, locator: Tuple[By, str], timeout: int = None) -> WebElement:
         """Finds an element using explicit wait for presence."""
         wait_time = timeout if timeout is not None else self.timeout
-        return WebDriverWait(self.driver, wait_time).until(
+        return WebDriverWait(self.driver, wait_time, poll_frequency=self.POLL_INTERVAL).until(
             EC.presence_of_element_located(locator),
             message=f"Element with locator {locator} not found within {wait_time}s"
         )
@@ -46,7 +48,7 @@ class BasePage:
     def find_visible(self, locator: Tuple[By, str], timeout: int = None) -> WebElement:
         """Finds an element using explicit wait for visibility."""
         wait_time = timeout if timeout is not None else self.timeout
-        return WebDriverWait(self.driver, wait_time).until(
+        return WebDriverWait(self.driver, wait_time, poll_frequency=self.POLL_INTERVAL).until(
             EC.visibility_of_element_located(locator),
             message=f"Element with locator {locator} not visible within {wait_time}s"
         )
@@ -76,7 +78,7 @@ class BasePage:
     def click(self, locator: Tuple[By, str], timeout: int = None) -> "BasePage":
         """Waits until an element is clickable and clicks it."""
         wait_time = timeout if timeout is not None else self.timeout
-        element = WebDriverWait(self.driver, wait_time).until(
+        element = WebDriverWait(self.driver, wait_time, poll_frequency=self.POLL_INTERVAL).until(
             EC.element_to_be_clickable(locator),
             message=f"Element with locator {locator} not clickable within {wait_time}s"
         )
@@ -117,7 +119,7 @@ class BasePage:
     def wait_for_url_contains(self, fragment: str, timeout: int = None) -> bool:
         """Waits for current URL to contain a substring."""
         wait_time = timeout if timeout is not None else self.timeout
-        return WebDriverWait(self.driver, wait_time).until(
+        return WebDriverWait(self.driver, wait_time, poll_frequency=self.POLL_INTERVAL).until(
             EC.url_contains(fragment),
             message=f"URL did not contain '{fragment}' within {wait_time}s (Current: {self.driver.current_url})"
         )

@@ -51,10 +51,10 @@ class OtpPage(BasePage):
 
     def submit_otp(self, code: str) -> None:
         self.enter_otp(code)
-        # Note: Frontend auto-submits once 6th digit is typed. Click only if still present.
+        # Frontend auto-submits once the 6th digit is typed; only click if still on /verify-otp.
         try:
-            if self.is_visible(self.SUBMIT_BUTTON, timeout=1):
-                self.click(self.SUBMIT_BUTTON)
+            if "/verify-otp" in self.driver.current_url and self.is_visible(self.SUBMIT_BUTTON, timeout=0.35):
+                self.click(self.SUBMIT_BUTTON, timeout=2)
         except Exception:
             pass
 

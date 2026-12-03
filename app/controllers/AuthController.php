@@ -60,14 +60,29 @@ class AuthController extends Controller
     }
 
     /**
-     * Render the authentication login view.
+     * Resolve the authoritative dashboard route for a database-verified role slug.
+     * Never accepts client-supplied redirect paths or unrecognized roles.
+     */
+    public static function dashboardPathForRole(?string $role): ?string
+    {
+        return match (strtolower(trim((string)$role))) {
+            'admin'    => '/admin/dashboard',
+            'hr'       => '/hr/dashboard',
+            'employee' => '/employee/dashboard',
+            default    => null,
+        };
+    }
+
+    /**
+     * Render the unified authentication login view.
      * Route: GET /login
      */
     public function showLoginForm(): void
     {
-        // If already authenticated, redirect immediately to dashboard
+        // If already authenticated, redirect immediately to role-specific dashboard
         if (isAuthenticated()) {
-            $this->redirect('/dashboard');
+            $target = self::dashboardPathForRole(currentUserRole()) ?? '/dashboard';
+            $this->redirect($target);
             return;
         }
 
@@ -75,10 +90,7 @@ class AuthController extends Controller
         $success = Session::getFlash('success');
         $timeout = Session::getFlash('timeout');
         $oldEmail = Session::getFlash('old_email', '');
-        $oldPortalRole = strtolower(trim((string)Session::getFlash('old_portal_role', '')));
-        if ($oldPortalRole !== 'admin' && $oldPortalRole !== 'hr' && $oldPortalRole !== 'employee') {
-            $oldPortalRole = '';
-        }
+        $oldRememberMe = (bool)Session::getFlash('old_remember_me', false);
 
         $this->view('auth.login', [
             'pageTitle'     => 'Sign In - NEXORA HR',
@@ -86,42 +98,36 @@ class AuthController extends Controller
             'success'       => $success,
             'timeout'       => $timeout,
             'oldEmail'      => $oldEmail,
-            'oldPortalRole' => $oldPortalRole,
+            'oldRememberMe' => $oldRememberMe,
             'csrfToken'     => csrf_token(),
             'otpEnabled'    => $this->isEmailOtpEnabled(),
         ], null); // Render standalone without outer layout
     }
 
     /**
-     * Process authentication credentials and initiate Email OTP challenge.
+     * Process unified authentication credentials, detect the user's database-verified role,
+     * and either initiate MFA or redirect directly to the role-specific dashboard.
      * Route: POST /login
      */
     public function login(): void
     {
-        $rawPortalRole = strtolower(trim((string)($_POST['portal_role'] ?? $_POST['selected_role'] ?? '')));
-        $portalRole = in_array($rawPortalRole, ['admin', 'hr', 'employee'], true) ? $rawPortalRole : '';
-
         // 1. Validate CSRF Protection
         $submittedToken = $_POST['_csrf_token'] ?? null;
         if (!verify_csrf_token($submittedToken)) {
             Session::flash('error', 'Security token expired or invalid. Please try submitting again.');
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
 
-        // 2. Validate Required Inputs
+        // 2. Validate Required Inputs (ignore any client-supplied role/redirect fields)
         $rawEmail = trim((string)($_POST['email'] ?? ''));
         $password = (string)($_POST['password'] ?? '');
+        $rememberMe = !empty($_POST['remember_me']) && (string)$_POST['remember_me'] !== '0';
 
         if ($rawEmail === '' || $password === '') {
             Session::flash('error', 'Please provide both email address and password.');
             Session::flash('old_email', $rawEmail);
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
+            Session::flash('old_remember_me', $rememberMe);
             $this->redirect('/login');
             return;
         }
@@ -130,9 +136,7 @@ class AuthController extends Controller
         if (!filter_var($rawEmail, FILTER_VALIDATE_EMAIL)) {
             Session::flash('error', 'Please provide a valid email address.');
             Session::flash('old_email', $rawEmail);
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
+            Session::flash('old_remember_me', $rememberMe);
             $this->redirect('/login');
             return;
         }
@@ -153,14 +157,11 @@ class AuthController extends Controller
             $minutes = max(1, (int)ceil($rateLimit['retry_after'] / 60));
             Session::flash('error', "Too many failed sign-in attempts. Please try again in about {$minutes} minute(s).");
             Session::flash('old_email', $rawEmail);
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
 
-        // 4. Query User by Normalized Registered Email Address
+        // 4. Query User and Authoritative Database Role by Normalized Registered Email Address
         $user = $this->userModel->findByEmail($email);
 
         // 5. Validate Account Existence and Status (Generic message prevents account enumeration)
@@ -178,9 +179,7 @@ class AuthController extends Controller
 
             Session::flash('error', 'Invalid email address or password. Please verify your credentials and try again.');
             Session::flash('old_email', $rawEmail);
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
+            Session::flash('old_remember_me', $rememberMe);
             $this->redirect('/login');
             return;
         }
@@ -198,9 +197,7 @@ class AuthController extends Controller
 
             Session::flash('error', 'Invalid email address or password. Please verify your credentials and try again.');
             Session::flash('old_email', $rawEmail);
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
+            Session::flash('old_remember_me', $rememberMe);
             $this->redirect('/login');
             return;
         }
@@ -216,57 +213,23 @@ class AuthController extends Controller
             );
 
             Session::flash('error', 'Your employment account is inactive. Please contact Human Resources.');
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
 
-        // 8. Confirm Strict Application Role: exactly 'admin', 'hr', or 'employee'
-        $role = strtolower((string)$user['role']);
-        if ($role !== 'admin' && $role !== 'hr' && $role !== 'employee') {
+        // 8. Automatic Database Role Detection: strictly 'admin', 'hr', or 'employee'
+        $role = strtolower(trim((string)($user['role'] ?? '')));
+        $dashboardPath = self::dashboardPathForRole($role);
+        if ($dashboardPath === null) {
             $this->userModel->logActivity(
                 (int)$user['id'],
                 'AUTH_BLOCKED_ROLE',
-                "Login blocked: Unsupported role '{$user['role']}' attempted authentication",
+                "Login blocked: Unsupported or missing role '" . (string)($user['role'] ?? '') . "' attempted authentication",
                 'USER',
                 (string)$user['id']
             );
 
             Session::flash('error', 'Unauthorized role assignment. Access is restricted to Admin, HR, and Employee accounts.');
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
-            $this->redirect('/login');
-            return;
-        }
-
-        // 8b. Server-Side Portal Role Verification (Admin, HR & Employee Portal Selection)
-        if ($portalRole !== '' && $portalRole !== $role) {
-            $portalLabels = [
-                'admin'    => 'Admin Portal',
-                'hr'       => 'HR Portal',
-                'employee' => 'Employee Portal',
-            ];
-            $selectedPortalLabel = $portalLabels[$portalRole] ?? 'Employee Portal';
-            $correctPortalLabel = $portalLabels[$role] ?? 'Employee Portal';
-
-            $this->userModel->logActivity(
-                (int)$user['id'],
-                'AUTH_PORTAL_MISMATCH',
-                "Portal mismatch: User with role '{$role}' attempted sign-in via '{$portalRole}' portal (" . mask_email($email) . ")",
-                'USER',
-                (string)$user['id']
-            );
-
-            Session::flash(
-                'error',
-                "Access denied: Your account is not authorized for the {$selectedPortalLabel}. "
-                . "Please sign in through the {$correctPortalLabel}."
-            );
-            Session::flash('old_email', $rawEmail);
-            Session::flash('old_portal_role', $portalRole);
             $this->redirect('/login');
             return;
         }
@@ -290,14 +253,11 @@ class AuthController extends Controller
             );
 
             Session::flash('error', 'Your account does not have a valid registered email address. Please contact HR.');
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
 
-        // 10a. Smart OTP: Evaluate presented trusted-device credential AFTER password + account + portal checks
+        // 10a. Smart OTP: Evaluate presented trusted-device credential AFTER password + account + role checks
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
         $ipAddress = client_ip();
         $trustedResult = $this->trustedDeviceService->evaluateAndRotateOnLogin(
@@ -313,7 +273,8 @@ class AuthController extends Controller
                 $role,
                 'trusted_device',
                 $trustedResult['device_id'] ?? null,
-                null
+                null,
+                $rememberMe
             );
 
             $this->userModel->logActivity(
@@ -325,7 +286,7 @@ class AuthController extends Controller
             );
 
             Session::flash('success', "Welcome back, {$displayName}! Signed in using your trusted browser.");
-            $this->redirect('/dashboard');
+            $this->redirect($dashboardPath);
             return;
         }
 
@@ -342,9 +303,6 @@ class AuthController extends Controller
                     (string)$user['id']
                 );
                 Session::flash('error', $this->lockoutMessage($totpLockout['retry_after']));
-                if ($portalRole !== '') {
-                    Session::flash('old_portal_role', $portalRole);
-                }
                 $this->redirect('/login');
                 return;
             }
@@ -359,6 +317,7 @@ class AuthController extends Controller
             Session::set('pending_otp_name', $displayName);
             Session::set('pending_otp_time', time());
             Session::set('pending_mfa_method', 'totp');
+            Session::set('pending_remember_me', $rememberMe);
             if (!empty($trustedResult['step_up_reason'])) {
                 Session::set('pending_otp_step_up_reason', (string)$trustedResult['step_up_reason']);
             }
@@ -374,7 +333,8 @@ class AuthController extends Controller
                 $role,
                 'password_only',
                 null,
-                null
+                null,
+                $rememberMe
             );
 
             $this->userModel->logActivity(
@@ -386,7 +346,7 @@ class AuthController extends Controller
             );
 
             Session::flash('success', "Welcome back, {$displayName}!");
-            $this->redirect('/dashboard');
+            $this->redirect($dashboardPath);
             return;
         }
 
@@ -402,9 +362,6 @@ class AuthController extends Controller
             );
 
             Session::flash('error', $this->lockoutMessage($lockout['retry_after']));
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
@@ -414,9 +371,6 @@ class AuthController extends Controller
         if (!$issuance['allowed']) {
             $minutes = max(1, (int)ceil($issuance['retry_after'] / 60));
             Session::flash('error', "Too many verification codes were requested. Please try again in about {$minutes} minute(s).");
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
             $this->redirect('/login');
             return;
         }
@@ -427,7 +381,7 @@ class AuthController extends Controller
         // 12. Persist Hashed OTP Challenge (Atomically supersedes any previous pending challenge)
         $this->otpModel->createChallenge((int)$user['id'], $plainOtp);
 
-        // 13. Dispatch Email via PHPMailer SMTP Service
+        // 13. Dispatch Email via Mail Service (SMTP / Brevo / Resend)
         $fullName = trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''));
         $displayName = $fullName !== '' ? $fullName : ($user['username'] ?? $recipientEmail);
 
@@ -446,10 +400,7 @@ class AuthController extends Controller
                 (string)$user['id']
             );
 
-            Session::flash('error', 'Unable to dispatch verification code via email. Please verify SMTP settings or try again.');
-            if ($portalRole !== '') {
-                Session::flash('old_portal_role', $portalRole);
-            }
+            Session::flash('error', 'Unable to dispatch verification code via email. Please verify mail service settings or try again.');
             $this->redirect('/login');
             return;
         }
@@ -462,6 +413,7 @@ class AuthController extends Controller
         Session::set('pending_otp_email', $recipientEmail);
         Session::set('pending_otp_name', $displayName);
         Session::set('pending_otp_time', time());
+        Session::set('pending_remember_me', $rememberMe);
         if (!empty($trustedResult['step_up_reason'])) {
             Session::set('pending_otp_step_up_reason', (string)$trustedResult['step_up_reason']);
         }
@@ -663,12 +615,14 @@ class AuthController extends Controller
             );
         }
 
+        $rememberMe = (bool)Session::get('pending_remember_me', false);
         $displayName = $this->establishAuthenticatedSession(
             $user,
             $role,
             'email_otp',
             $registeredDevice['device_id'] ?? null,
-            time()
+            time(),
+            $rememberMe
         );
 
         // 10. Record Successful 2FA Login in Audit Log
@@ -691,7 +645,7 @@ class AuthController extends Controller
         } else {
             Session::flash('success', "Welcome back, {$displayName}!");
         }
-        $this->redirect('/dashboard');
+        $this->redirect(self::dashboardPathForRole($role) ?? '/dashboard');
     }
 
     /**
@@ -971,12 +925,14 @@ class AuthController extends Controller
             );
         }
 
+        $rememberMe = (bool)Session::get('pending_remember_me', false);
         $displayName = $this->establishAuthenticatedSession(
             $user,
             $role,
             $usedRecovery ? 'totp_recovery' : 'totp',
             $registeredDevice['device_id'] ?? null,
-            time()
+            time(),
+            $rememberMe
         );
 
         $this->userModel->logActivity(
@@ -990,7 +946,7 @@ class AuthController extends Controller
         Session::flash('success', $usedRecovery
             ? "Welcome back, {$displayName}! Signed in using a single-use recovery code."
             : "Welcome back, {$displayName}!");
-        $this->redirect('/dashboard');
+        $this->redirect(self::dashboardPathForRole($role) ?? '/dashboard');
     }
 
     /**
@@ -1102,7 +1058,8 @@ class AuthController extends Controller
         string $role,
         string $authMethod,
         ?int $trustedDeviceId,
-        ?int $mfaVerifiedAt
+        ?int $mfaVerifiedAt,
+        bool $rememberMe = false
     ): string {
         $authState = $this->userModel->findByIdWithAuthState((int)$user['id']);
         $authFingerprint = $authState ? Session::computeAuthFingerprint($authState) : null;
@@ -1128,9 +1085,15 @@ class AuthController extends Controller
             'last_mfa_verified_at' => $mfaVerifiedAt,
             'login_auth_method'    => $authMethod,
             'trusted_device_id'    => $trustedDeviceId,
+            'remember_me'          => $rememberMe,
             'auth_fingerprint'     => $authFingerprint,
         ]);
         Session::set('last_activity', time());
+
+        if ($rememberMe) {
+            $rememberLifetime = (int)config('config.remember_me_lifetime', 604800);
+            Session::setPersistentCookie($rememberLifetime);
+        }
 
         return $displayName;
     }
@@ -1146,6 +1109,7 @@ class AuthController extends Controller
         Session::remove('pending_otp_name');
         Session::remove('pending_otp_time');
         Session::remove('pending_otp_step_up_reason');
+        Session::remove('pending_remember_me');
     }
 
     /**
@@ -1251,19 +1215,9 @@ class AuthController extends Controller
     public function dashboard(): void
     {
         $role = currentUserRole();
-
-        if ($role === 'admin') {
-            $this->redirect('/admin/dashboard');
-            return;
-        }
-
-        if ($role === 'hr') {
-            $this->redirect('/hr/dashboard');
-            return;
-        }
-
-        if ($role === 'employee') {
-            $this->redirect('/employee/dashboard');
+        $target = self::dashboardPathForRole($role);
+        if ($target !== null) {
+            $this->redirect($target);
             return;
         }
 
