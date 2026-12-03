@@ -32,7 +32,9 @@ class User extends Model
                 u.username,
                 COALESCE(u.email, e.email) AS email,
                 u.password,
-                u.role,
+                COALESCE(NULLIF(LOWER(TRIM(r.slug)), ''), LOWER(TRIM(u.role))) AS role,
+                u.role_id,
+                r.name AS role_name,
                 u.status,
                 u.created_at,
                 e.employee_no,
@@ -46,6 +48,7 @@ class User extends Model
                 d.department_name,
                 p.position_name
             FROM users u
+            LEFT JOIN roles r ON u.role_id = r.id
             LEFT JOIN employees e ON u.employee_id = e.id
             LEFT JOIN departments d ON e.department_id = d.id
             LEFT JOIN positions p ON e.position_id = p.id
@@ -156,7 +159,9 @@ class User extends Model
                 u.username,
                 COALESCE(u.email, e.email) AS email,
                 u.password,
-                u.role,
+                COALESCE(NULLIF(LOWER(TRIM(r.slug)), ''), LOWER(TRIM(u.role))) AS role,
+                u.role_id,
+                r.name AS role_name,
                 u.status,
                 u.created_at,
                 e.employee_no,
@@ -170,6 +175,7 @@ class User extends Model
                 d.department_name,
                 p.position_name
             FROM users u
+            LEFT JOIN roles r ON u.role_id = r.id
             LEFT JOIN employees e ON u.employee_id = e.id
             LEFT JOIN departments d ON e.department_id = d.id
             LEFT JOIN positions p ON e.position_id = p.id
@@ -194,7 +200,9 @@ class User extends Model
                 u.employee_id,
                 u.username,
                 COALESCE(u.email, e.email) AS email,
-                u.role,
+                COALESCE(NULLIF(LOWER(TRIM(r.slug)), ''), LOWER(TRIM(u.role))) AS role,
+                u.role_id,
+                r.name AS role_name,
                 u.status,
                 u.created_at,
                 e.employee_no,
@@ -208,6 +216,7 @@ class User extends Model
                 d.department_name,
                 p.position_name
             FROM users u
+            LEFT JOIN roles r ON u.role_id = r.id
             LEFT JOIN employees e ON u.employee_id = e.id
             LEFT JOIN departments d ON e.department_id = d.id
             LEFT JOIN positions p ON e.position_id = p.id
@@ -234,7 +243,9 @@ class User extends Model
                 u.username,
                 u.employee_id,
                 u.password,
-                u.role,
+                COALESCE(NULLIF(LOWER(TRIM(r.slug)), ''), LOWER(TRIM(u.role))) AS role,
+                u.role_id,
+                r.name AS role_name,
                 u.status,
                 COALESCE(u.email, e.email) AS email,
                 e.employee_no,
@@ -246,6 +257,7 @@ class User extends Model
                 d.department_name,
                 p.position_name
             FROM users u
+            LEFT JOIN roles r ON u.role_id = r.id
             LEFT JOIN employees e ON u.employee_id = e.id
             LEFT JOIN departments d ON e.department_id = d.id
             LEFT JOIN positions p ON e.position_id = p.id

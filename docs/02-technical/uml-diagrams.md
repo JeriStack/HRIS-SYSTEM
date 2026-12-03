@@ -229,22 +229,22 @@ classDiagram
 
 ## 4. UML Sequence Diagrams
 
-### 4.1 Portal Login, 2FA Email OTP & Session Fingerprint Initialization
+### 4.1 Unified Login, Database Role Detection, 2FA Email OTP & Session Fingerprint Initialization
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as User (Admin / HR / Employee)
     participant Auth as AuthController
-    participant UserM as User Model (MySQL)
+    participant UserM as User Model (MySQL users + roles)
     participant OtpM as EmailOtp Model
-    participant Mail as MailService (SMTP)
+    participant Mail as MailService (SMTP / HTTPS)
     participant Sess as Core\Session
 
-    User->>Auth: POST /login (email, password, portal_role, csrf_token)
-    Auth->>UserM: findByEmail(email)
-    UserM-->>Auth: User record (id, role, status, password_hash)
-    Auth->>Auth: Verify password_verify() & portal_role === user.role
+    User->>Auth: POST /login (email, password, csrf_token)
+    Auth->>UserM: findByEmail(email) [LEFT JOIN roles r ON u.role_id = r.id]
+    UserM-->>Auth: User record (id, normalized role, role_id, status, password_hash)
+    Auth->>Auth: Verify password_verify(), account status & dashboardPathForRole(user.role)
     Auth->>OtpM: generateAndStoreOtp(userId) (CSPRNG 6-digit + HMAC-SHA256 Pepper)
     OtpM-->>Auth: Plaintext 6-digit OTP (stored as Bcrypt hash in email_otps)
     Auth->>Mail: sendOtpEmail(email, name, otpCode)
@@ -252,7 +252,7 @@ sequenceDiagram
     User->>Auth: POST /verify-otp (otp_code, csrf_token)
     Auth->>OtpM: verifyOtp(userId, otp_code)
     OtpM-->>Auth: Valid (marks is_used = 1)
-    Auth->>Sess:Session::regenerate() + Set user + computeAuthFingerprint()
+    Auth->>Sess: Session::regenerate() + Set user + computeAuthFingerprint()
     Auth-->>User: Redirect to /admin/dashboard, /hr/dashboard, or /employee/dashboard
 ```
 

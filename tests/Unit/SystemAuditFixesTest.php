@@ -203,10 +203,16 @@ class SystemAuditFixesTest extends TestCase
     }
 
     /**
-     * BUG-006: Verify AuthController::login() maps 'admin' to 'Admin Portal' on portal mismatch.
+     * BUG-006 (Unified Login): Verify AuthController resolves role destinations strictly from
+     * database-verified roles without reading client-supplied portal_role inputs.
      */
-    public function testBug006AuthControllerMapsAdminPortalLabelCorrectly(): void
+    public function testBug006AuthControllerUsesUnifiedDatabaseRoleRedirection(): void
     {
+        $this->assertSame('/admin/dashboard', AuthController::dashboardPathForRole('admin'));
+        $this->assertSame('/hr/dashboard', AuthController::dashboardPathForRole('hr'));
+        $this->assertSame('/employee/dashboard', AuthController::dashboardPathForRole('employee'));
+        $this->assertNull(AuthController::dashboardPathForRole('unknown'));
+
         $source = (string)file_get_contents(
             dirname(__DIR__, 2) . '/app/controllers/AuthController.php'
         );
@@ -219,19 +225,9 @@ class SystemAuditFixesTest extends TestCase
         );
         $methodBody = implode("\n", $lines);
 
-        $this->assertStringContainsString(
-            "'admin'    => 'Admin Portal'",
-            $methodBody,
-            'AuthController::login() must map admin role to Admin Portal.'
-        );
-        $this->assertStringContainsString(
-            "'hr'       => 'HR Portal'",
-            $methodBody
-        );
-        $this->assertStringContainsString(
-            "'employee' => 'Employee Portal'",
-            $methodBody
-        );
+        $this->assertStringNotContainsString('portal_role', $methodBody, 'Unified AuthController::login() must not read client portal_role.');
+        $this->assertStringNotContainsString('AUTH_PORTAL_MISMATCH', $methodBody, 'Portal mismatch branch must be removed in unified login.');
+        $this->assertStringContainsString('dashboardPathForRole($role)', $methodBody, 'AuthController::login() must resolve dashboard via dashboardPathForRole().');
     }
 
     /**

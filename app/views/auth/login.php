@@ -1,27 +1,17 @@
 <?php
-$resolvedRole = in_array($oldPortalRole ?? '', ['admin', 'hr', 'employee'], true) ? $oldPortalRole : '';
-$shouldOpenModal = !empty($error) || $resolvedRole !== '' || !empty($oldEmail);
-$activeVisualRole = $resolvedRole !== '' ? $resolvedRole : 'hr';
-$modalHeaderTitle = match ($activeVisualRole) {
-    'admin'    => 'Admin Portal Login',
-    'employee' => 'Employee Portal Login',
-    default    => 'HR Portal Login',
-};
-$modalPillLabel = match ($activeVisualRole) {
-    'admin'    => 'Admin Portal Login',
-    'employee' => 'Employee Portal Login',
-    default    => 'HR Portal Login',
-};
-$modalSubmitLabel = match ($activeVisualRole) {
-    'admin'    => 'Sign In to Admin Portal',
-    'employee' => 'Sign In to Employee Portal',
-    default    => 'Sign In to HR Portal',
-};
-$emailPlaceholder = match ($activeVisualRole) {
-    'admin'    => 'admin.name@company.local',
-    'employee' => 'employee.name@company.local',
-    default    => 'hr.name@company.local',
-};
+/**
+ * Unified Authentication Login View
+ * Route: GET /login
+ *
+ * Single sign-in entrypoint for all authorized roles (Admin, HR, Employee).
+ * Role detection and dashboard redirection are performed exclusively by the
+ * backend from authoritative MySQL records after credential verification.
+ */
+$authCssFile = __DIR__ . '/../../../public/assets/css/auth.css';
+$authCssVer = file_exists($authCssFile) ? (string)filemtime($authCssFile) : '4.0';
+$authJsFile = __DIR__ . '/../../../public/assets/js/auth.js';
+$authJsVer = file_exists($authJsFile) ? (string)filemtime($authJsFile) : '4.0';
+$isOtpEnabled = !isset($otpEnabled) || (bool)$otpEnabled;
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -47,242 +37,71 @@ $emailPlaceholder = match ($activeVisualRole) {
             }
         })();
     </script>
-    <?php
-    $authCssFile = __DIR__ . '/../../../public/assets/css/auth.css';
-    $authCssVer = file_exists($authCssFile) ? (string)filemtime($authCssFile) : '3.0';
-    $authJsFile = __DIR__ . '/../../../public/assets/js/auth.js';
-    $authJsVer = file_exists($authJsFile) ? (string)filemtime($authJsFile) : '3.0';
-    ?>
     <link rel="stylesheet" href="<?= asset('css/auth.css') ?>?v=<?= e($authCssVer) ?>">
 </head>
 
 <body class="auth-landing-page">
-    <a href="#mainAuthContent" class="skip-link">Skip to authentication content</a>
+    <a href="#mainAuthContent" class="skip-link">Skip to sign-in form</a>
 
-    <!-- Top Utility Header -->
-    <header class="auth-header">
-        <div class="auth-header-inner">
-            <a href="<?= url('/') ?>" class="back-link" aria-label="Back to Public Landing Page" title="Back to Public Landing Page">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m15 18-6-6 6-6" />
+    <!-- Minimal Floating Theme Utility Control -->
+    <header class="auth-header auth-header-floating">
+        <div class="auth-header-inner auth-header-inner-floating">
+            <button type="button" id="themeToggleBtn" class="theme-toggle-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
+                <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
                 </svg>
-            </a>
-
-            <a href="<?= url('/') ?>" class="auth-header-brand" aria-label="NEXORA HR Home">
-                <img src="<?= asset('img/nexora-logo-icon.png') ?>" alt="" width="30" height="30" decoding="async">
-                <span class="auth-brand-wordmark">
-                    <span class="auth-brand-nexora">NEXORA</span>
-                    <span class="auth-brand-hr">HR</span>
-                </span>
-            </a>
-
-            <div class="auth-header-right">
-                <button type="button" id="themeToggleBtn" class="theme-toggle-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
-                    <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4" />
-                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                    </svg>
-                    <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                    </svg>
-                </button>
-            </div>
+                <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+            </button>
         </div>
     </header>
 
-    <!-- Main Authentication Landing View -->
-    <main id="mainAuthContent" class="auth-main" tabindex="-1">
-        <div class="login-brand">
-            <h1>Welcome to NEXORA HR</h1>
-            <p class="login-brand-desc">Choose your workspace portal to sign in securely with role-based access control.</p>
-            <div class="login-tagline-pill">
-                <span class="login-tagline-dot" aria-hidden="true"></span>
-                <span>People. Processes. Progress.</span>
-            </div>
-        </div>
-
-        <?php if (!empty($timeout) || !empty($success)): ?>
-            <div class="page-alerts-container">
-                <?php if (!empty($timeout)): ?>
-                    <div class="alert-banner alert-warning" role="alert">
-                        <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                            <path d="M12 9v4M12 17h.01" />
-                        </svg>
-                        <div><?= e($timeout) ?></div>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (!empty($success)): ?>
-                    <div class="alert-banner alert-success" role="alert">
-                        <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                            <path d="m9 11 3 3L22 4" />
-                        </svg>
-                        <div><?= e($success) ?></div>
-                    </div>
-                <?php endif; ?>
-            </div>
-        <?php endif; ?>
-
-        <!-- Role Selection Cards (Admin, HR & Employee) -->
-        <section class="role-selection-grid" aria-label="Workspace portals">
-            <!-- CARD 0: ADMIN LOGIN -->
-            <article class="role-card role-card-admin <?= $activeVisualRole === 'admin' ? 'is-selected' : '' ?>" data-role-card="admin">
-                <div class="role-card-top">
-                    <div class="role-card-header-row">
-                        <div class="role-card-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-                                <path d="m9 12 2 2 4-4" />
-                            </svg>
-                        </div>
-                    </div>
-
-                    <h2 class="role-card-title">Admin Portal</h2>
-
-                    <details class="portal-desc-dropdown">
-                        <summary class="portal-desc-trigger">
-                            <span>Portal details</span>
-                        </summary>
-                        <p class="role-card-desc">
-                            Full administrative oversight, account governance, dynamic role assignment, system health monitoring, and audit trail inspection.
-                        </p>
-                    </details>
-                </div>
-
-                <button type="button" id="continueAsAdminBtn" class="role-card-btn role-card-btn-admin" data-open-role-modal="admin">
-                    <span>Continue as Admin</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 12h14" />
-                        <path d="m12 5 7 7-7 7" />
+    <!-- Main Unified Pop-Up Login View -->
+    <main id="mainAuthContent" class="auth-main auth-main-unified" tabindex="-1">
+        <section class="unified-login-card" aria-labelledby="loginHeading">
+            <div class="unified-popup-bar">
+                <a href="<?= url('/') ?>" class="unified-popup-brand" aria-label="NEXORA HR Home">
+                    <img src="<?= asset('img/nexora-logo-icon.png') ?>" alt="" width="24" height="24" decoding="async">
+                    <span class="unified-popup-wordmark">
+                        <span class="auth-brand-nexora">NEXORA</span>
+                        <span class="auth-brand-hr">HR</span>
+                    </span>
+                </a>
+                <a href="<?= url('/') ?>" class="popup-close-btn" aria-label="Close sign in and return to home" title="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
                     </svg>
-                </button>
-            </article>
-
-            <!-- CARD 1: HR LOGIN -->
-            <article class="role-card role-card-hr <?= $activeVisualRole === 'hr' ? 'is-selected' : '' ?>" data-role-card="hr">
-                <div class="role-card-top">
-                    <div class="role-card-header-row">
-                        <div class="role-card-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                            </svg>
-                        </div>
-                    </div>
-
-                    <h2 class="role-card-title">HR Portal</h2>
-
-                    <details class="portal-desc-dropdown">
-                        <summary class="portal-desc-trigger">
-                            <span>Portal details</span>
-                        </summary>
-                        <p class="role-card-desc">
-                            Manage employee records, review FIFO leave queues, publish company announcements, triage support tickets, and run HR operational reports.
-                        </p>
-                    </details>
-                </div>
-
-                <button type="button" id="continueAsHrBtn" class="role-card-btn role-card-btn-hr" data-open-role-modal="hr">
-                    <span>Continue as HR</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 12h14" />
-                        <path d="m12 5 7 7-7 7" />
-                    </svg>
-                </button>
-            </article>
-
-            <!-- CARD 2: EMPLOYEE LOGIN -->
-            <article class="role-card role-card-employee <?= $activeVisualRole === 'employee' ? 'is-selected' : '' ?>" data-role-card="employee">
-                <div class="role-card-top">
-                    <div class="role-card-header-row">
-                        <div class="role-card-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                                <circle cx="9" cy="7" r="4" />
-                                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                            </svg>
-                        </div>
-                    </div>
-
-                    <h2 class="role-card-title">Employee Portal</h2>
-
-                    <details class="portal-desc-dropdown">
-                        <summary class="portal-desc-trigger">
-                            <span>Portal details</span>
-                        </summary>
-                        <p class="role-card-desc">
-                            Inspect your employment profile, check leave credit balances, submit time-off requests, read announcements, and contact HR support.
-                        </p>
-                    </details>
-                </div>
-
-                <button type="button" id="continueAsEmployeeBtn" class="role-card-btn role-card-btn-employee" data-open-role-modal="employee">
-                    <span>Continue as Employee</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M5 12h14" />
-                        <path d="m12 5 7 7-7 7" />
-                    </svg>
-                </button>
-            </article>
-        </section>
-
-        <!-- Security Information Footer -->
-        <footer class="auth-security-footer">
-            <div class="security-badge">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-                <span><?= !isset($otpEnabled) || $otpEnabled ? 'Protected by Two-Factor Email OTP Verification &bull; Strict Role-Based Access' : 'Strict Role-Based Access &bull; Email OTP Temporarily Off' ?></span>
-            </div>
-            <nav class="auth-help-links" aria-label="Sign-in help">
-                <a class="auth-help-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
-                <span class="auth-help-sep" aria-hidden="true">&bull;</span>
-                <a class="auth-help-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password</a>
-                <span class="auth-help-sep" aria-hidden="true">&bull;</span>
-                <a class="auth-help-link" href="<?= e(url('/auth/help/otp')) ?>">OTP Help</a>
-                <span class="auth-help-sep" aria-hidden="true">&bull;</span>
-                <a class="auth-help-link" href="<?= e(url('/auth/support/track')) ?>">Track Request</a>
-            </nav>
-        </footer>
-    </main>
-
-    <!-- Pop-Up Login Modal Dialog -->
-    <div id="loginModalBackdrop"
-        class="login-modal-backdrop <?= $shouldOpenModal ? 'is-open' : '' ?>"
-        data-initial-open="<?= $shouldOpenModal ? 'true' : 'false' ?>"
-        aria-hidden="<?= $shouldOpenModal ? 'false' : 'true' ?>"
-        <?= $shouldOpenModal ? '' : 'inert' ?>>
-        <div id="loginModalDialog"
-            class="login-modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="loginModalTitle"
-            data-active-role="<?= e($activeVisualRole) ?>"
-            data-initial-role="<?= e($resolvedRole) ?>">
-
-            <div class="modal-top-bar">
-                <div class="modal-role-pill">
-                    <span class="modal-role-pill-dot" aria-hidden="true"></span>
-                    <span id="loginModalTitle"><?= e($modalPillLabel) ?></span>
-                </div>
-
-                <button type="button"
-                    id="closeLoginModalBtn"
-                    class="modal-close-btn"
-                    aria-label="Close login modal"
-                    title="Close login modal">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                    </svg>
-                </button>
+                </a>
             </div>
 
-            <!-- Alert Notices Inside Modal -->
+            <div class="unified-login-header">
+                <h1 id="loginHeading" class="unified-login-title">Welcome Back</h1>
+                <p class="unified-login-subtitle">Sign in to your account to access your workspace.</p>
+            </div>
+
+            <!-- Feedback & Validation Notices -->
+            <?php if (!empty($timeout)): ?>
+                <div class="alert-banner alert-warning" role="alert">
+                    <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                        <path d="M12 9v4M12 17h.01" />
+                    </svg>
+                    <div><?= e($timeout) ?></div>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($success)): ?>
+                <div class="alert-banner alert-success" role="alert">
+                    <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                        <path d="m9 11 3 3L22 4" />
+                    </svg>
+                    <div><?= e($success) ?></div>
+                </div>
+            <?php endif; ?>
+
             <?php if (!empty($error)): ?>
                 <div class="alert-banner alert-error" role="alert">
                     <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -293,10 +112,17 @@ $emailPlaceholder = match ($activeVisualRole) {
                 </div>
             <?php endif; ?>
 
-            <!-- Authentication Form -->
-            <form method="POST" action="<?= url('/login') ?>" id="loginForm" autocomplete="on">
+            <div id="clientValidationAlert" class="alert-banner alert-error" role="alert" hidden>
+                <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="m15 9-6 6M9 9l6 6" />
+                </svg>
+                <div id="clientValidationMessage"></div>
+            </div>
+
+            <!-- Single Unified Authentication Form -->
+            <form method="POST" action="<?= url('/login') ?>" id="loginForm" autocomplete="on" novalidate>
                 <?= csrf_field() ?>
-                <input type="hidden" name="portal_role" id="portalRoleInput" value="<?= e($resolvedRole) ?>">
 
                 <div class="form-group">
                     <label for="loginEmail" class="form-label">Email Address</label>
@@ -309,18 +135,18 @@ $emailPlaceholder = match ($activeVisualRole) {
                             id="loginEmail"
                             name="email"
                             class="form-input"
-                            placeholder="<?= e($emailPlaceholder) ?>"
+                            placeholder="name@company.com"
                             value="<?= e($oldEmail ?? '') ?>"
                             required
-                            autocomplete="email">
+                            autofocus
+                            autocomplete="email"
+                            aria-describedby="loginEmailError">
                     </div>
+                    <p id="loginEmailError" class="field-error-text" role="alert" hidden></p>
                 </div>
 
                 <div class="form-group">
-                    <div class="form-label-row">
-                        <label for="loginPassword" class="form-label">Password</label>
-                        <a class="form-inline-help-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password?</a>
-                    </div>
+                    <label for="loginPassword" class="form-label">Password</label>
                     <div class="input-wrapper">
                         <svg class="input-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
@@ -332,11 +158,13 @@ $emailPlaceholder = match ($activeVisualRole) {
                             class="form-input input-password"
                             placeholder="Enter your password"
                             required
-                            autocomplete="current-password">
+                            autocomplete="current-password"
+                            aria-describedby="loginPasswordError">
                         <button type="button"
                             id="togglePasswordBtn"
                             class="password-toggle-btn"
                             data-visible="false"
+                            aria-pressed="false"
                             aria-label="Show password"
                             title="Show password">
                             <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -351,40 +179,54 @@ $emailPlaceholder = match ($activeVisualRole) {
                             </svg>
                         </button>
                     </div>
+                    <p id="loginPasswordError" class="field-error-text" role="alert" hidden></p>
+                </div>
+
+                <div class="remember-me-row">
+                    <label for="loginRememberMe" class="remember-me-label">
+                        <input
+                            type="checkbox"
+                            id="loginRememberMe"
+                            name="remember_me"
+                            value="1"
+                            class="remember-me-checkbox"
+                            <?= !empty($oldRememberMe) ? 'checked' : '' ?>>
+                        <span>Remember me</span>
+                    </label>
+                    <a class="form-inline-help-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password?</a>
                 </div>
 
                 <button type="submit" id="loginSubmitBtn" class="btn-submit">
                     <svg class="btn-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
                         <path d="M21 12a9 9 0 1 1-6.219-8.56" />
                     </svg>
-                    <span id="loginSubmitBtnText"><?= e($modalSubmitLabel) ?></span>
+                    <span id="loginSubmitBtnText">Sign In</span>
                 </button>
             </form>
 
-            <div class="modal-help-strip">
-                Need login help?
-                <a href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
-            </div>
-
-            <!-- Modal Footer -->
-            <div class="modal-footer">
-                <button type="button" id="backToRolesBtn" class="modal-back-btn">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="m15 18-6-6 6-6" />
-                    </svg>
-                    <span>Back to Role Selection</span>
-                </button>
-
+            <div class="unified-login-footer">
                 <span class="modal-otp-note">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
                         <path d="m9 12 2 2 4-4" />
                     </svg>
-                    <span><?= !isset($otpEnabled) || $otpEnabled ? '2FA Email OTP Enabled' : 'Password Sign-In (OTP Off)' ?></span>
+                    <span><?= $isOtpEnabled ? '2FA Email OTP Enabled' : 'Password Sign-In (OTP Off)' ?></span>
                 </span>
+                <span class="unified-footer-sep" aria-hidden="true">&middot;</span>
+                <a class="unified-help-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
             </div>
-        </div>
-    </div>
+        </section>
+
+        <!-- Compact Security & Recovery Footer -->
+        <footer class="auth-security-footer auth-security-footer-compact">
+            <nav class="auth-help-links" aria-label="Sign-in help">
+                <a class="auth-help-link" href="<?= e(url('/auth/help/otp')) ?>">OTP Help</a>
+                <span class="auth-help-sep" aria-hidden="true">&bull;</span>
+                <a class="auth-help-link" href="<?= e(url('/auth/support/track')) ?>">Track Request</a>
+            </nav>
+            <p class="unified-brand-note">NEXORA HR &middot; People. Processes. Progress.</p>
+        </footer>
+    </main>
 
     <script src="<?= asset('js/auth.js') ?>?v=<?= e($authJsVer) ?>" defer></script>
 </body>

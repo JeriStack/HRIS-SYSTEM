@@ -55,8 +55,13 @@ class Session
     {
         if (isset($_SESSION['user'])) {
             $now = time();
-            $timeoutSeconds = (int)config('config.session_lifetime', 1800); // 30 minutes default
-            $absoluteSeconds = (int)config('config.session_absolute_lifetime', 43200); // 12 hours default
+            $isRemembered = !empty($_SESSION['user']['remember_me']);
+            $defaultTimeout = (int)config('config.session_lifetime', 1800); // 30 minutes default
+            $defaultAbsolute = (int)config('config.session_absolute_lifetime', 43200); // 12 hours default
+            $rememberSeconds = max((int)config('config.remember_me_lifetime', 604800), $defaultAbsolute); // 7 days default
+
+            $timeoutSeconds = $isRemembered ? $rememberSeconds : $defaultTimeout;
+            $absoluteSeconds = $isRemembered ? $rememberSeconds : $defaultAbsolute;
 
             $lastActivity = isset($_SESSION['last_activity']) ? (int)$_SESSION['last_activity'] : null;
             $loginTime = (int)($_SESSION['user']['login_time'] ?? $_SESSION['login_time'] ?? 0);
@@ -77,7 +82,7 @@ class Session
 
                 $message = $absoluteExpired
                     ? 'Your maximum session duration has expired. Please sign in again.'
-                    : 'Your session has expired due to 30 minutes of inactivity. Please sign in again.';
+                    : 'Your session has expired due to inactivity. Please sign in again.';
                 self::flash('timeout', $message);
             } elseif ($lastActivity !== null && !self::isBackgroundRequest()) {
                 // Refresh activity timestamp (user-initiated requests only)
@@ -252,6 +257,30 @@ class Session
             return session_regenerate_id($deleteOldSession);
         }
         return false;
+    }
+
+    /**
+     * Extend the active PHP session cookie lifetime for explicit "Remember me" sign-ins
+     * while preserving HttpOnly, Secure, and SameSite=Lax cookie protections.
+     */
+    public static function setPersistentCookie(int $lifetimeSeconds): void
+    {
+        $ttl = max(60, $lifetimeSeconds);
+        @ini_set('session.gc_maxlifetime', (string)$ttl);
+
+        if (session_status() !== PHP_SESSION_ACTIVE || headers_sent()) {
+            return;
+        }
+
+        $params = session_get_cookie_params();
+        setcookie(session_name(), session_id(), [
+            'expires'  => time() + $ttl,
+            'path'     => $params['path'] ?? '/',
+            'domain'   => $params['domain'] ?? '',
+            'secure'   => (bool)($params['secure'] ?? false),
+            'httponly' => true,
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
     }
 
     /**
