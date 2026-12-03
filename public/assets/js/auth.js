@@ -1,21 +1,19 @@
 /**
  * NEXORA HR — People. Processes. Progress.
- * Role-Based Pop-Up Login Modal & Theme Controller
+ * Unified Authentication Form & Theme Controller
  */
 
 document.addEventListener("DOMContentLoaded", () => {
-  const modalBackdrop = document.getElementById("loginModalBackdrop");
-  const modalDialog = document.getElementById("loginModalDialog");
-  const closeModalBtn = document.getElementById("closeLoginModalBtn");
-  const backToRolesBtn = document.getElementById("backToRolesBtn");
-  const portalRoleInput = document.getElementById("portalRoleInput");
-  const modalTitle = document.getElementById("loginModalTitle");
-  const submitBtn = document.getElementById("loginSubmitBtn");
-  const submitBtnText = document.getElementById("loginSubmitBtnText");
   const loginForm = document.getElementById("loginForm");
   const emailInput = document.getElementById("loginEmail");
   const passwordInput = document.getElementById("loginPassword");
+  const emailError = document.getElementById("loginEmailError");
+  const passwordError = document.getElementById("loginPasswordError");
+  const clientAlert = document.getElementById("clientValidationAlert");
+  const clientAlertMessage = document.getElementById("clientValidationMessage");
   const togglePasswordBtn = document.getElementById("togglePasswordBtn");
+  const submitBtn = document.getElementById("loginSubmitBtn");
+  const submitBtnText = document.getElementById("loginSubmitBtnText");
   const themeToggleBtn = document.getElementById("themeToggleBtn");
   const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
   const reducedMotionQuery =
@@ -23,41 +21,10 @@ document.addEventListener("DOMContentLoaded", () => {
       ? window.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
 
-  const roleCards = document.querySelectorAll("[data-role-card]");
-  const roleTriggerBtns = document.querySelectorAll("[data-open-role-modal]");
-
-  let lastTriggerElement = null;
   let isSubmitting = false;
 
   /* --------------------------------------------------------------------------
-     1. Role Metadata Configuration (Admin, HR, and Employee Portals)
-     -------------------------------------------------------------------------- */
-  const ROLE_CONFIG = {
-    admin: {
-      code: "admin",
-      pill: "Admin Portal Login",
-      title: "Admin Portal Login",
-      submitText: "Sign In to Admin Portal",
-      emailPlaceholder: "admin.name@company.local",
-    },
-    hr: {
-      code: "hr",
-      pill: "HR Portal Login",
-      title: "HR Portal Login",
-      submitText: "Sign In to HR Portal",
-      emailPlaceholder: "hr.name@company.local",
-    },
-    employee: {
-      code: "employee",
-      pill: "Employee Portal Login",
-      title: "Employee Portal Login",
-      submitText: "Sign In to Employee Portal",
-      emailPlaceholder: "employee.name@company.local",
-    },
-  };
-
-  /* --------------------------------------------------------------------------
-     2. Theme Management (Light Default, Persistent Dark Mode)
+     1. Theme Management (Light Default, Persistent Dark Mode)
      -------------------------------------------------------------------------- */
   const THEME_STORAGE_KEY = "nexora_theme";
   let themeTransitionTimer = null;
@@ -90,7 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         localStorage.setItem(THEME_STORAGE_KEY, resolved);
       } catch {
-        // Ignore storage access errors in restricted modes
+        // Ignore storage errors in restricted browsing modes
       }
     }
     updateThemeButton(resolved);
@@ -118,172 +85,108 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   /* --------------------------------------------------------------------------
-     3. Dynamic Role Application inside Modal
-     -------------------------------------------------------------------------- */
-  const setModalRole = (roleKey, setPortalHiddenValue = true) => {
-    const config = ROLE_CONFIG[roleKey] || ROLE_CONFIG.hr;
-
-    if (modalDialog) {
-      modalDialog.setAttribute("data-active-role", config.code);
-    }
-
-    if (portalRoleInput) {
-      portalRoleInput.value = setPortalHiddenValue ? config.code : "";
-    }
-
-    if (modalTitle) {
-      modalTitle.textContent = config.title;
-    }
-
-    if (submitBtnText && !isSubmitting) {
-      submitBtnText.textContent = config.submitText;
-    }
-
-    if (emailInput) {
-      emailInput.setAttribute("placeholder", config.emailPlaceholder);
-    }
-
-    roleCards.forEach((card) => {
-      const cardRole = card.getAttribute("data-role-card");
-      card.classList.toggle("is-selected", cardRole === config.code);
-    });
-  };
-
-  /* --------------------------------------------------------------------------
-     4. Accessible Modal Open / Close & Focus Management
-     -------------------------------------------------------------------------- */
-  const openLoginModal = (roleKey, triggerEl = null, lockRole = true) => {
-    if (!modalBackdrop || !modalDialog) return;
-
-    if (triggerEl) {
-      lastTriggerElement = triggerEl;
-    }
-
-    setModalRole(roleKey, lockRole);
-
-    modalBackdrop.classList.add("is-open");
-    modalBackdrop.setAttribute("aria-hidden", "false");
-    modalBackdrop.inert = false;
-    document.body.classList.add("modal-scroll-locked");
-
-    window.requestAnimationFrame(() => {
-      if (emailInput && !emailInput.value) {
-        emailInput.focus();
-      } else if (passwordInput) {
-        passwordInput.focus();
-      }
-    });
-  };
-
-  const closeLoginModal = () => {
-    if (!modalBackdrop || isSubmitting) return;
-
-    modalBackdrop.classList.remove("is-open");
-    modalBackdrop.setAttribute("aria-hidden", "true");
-    modalBackdrop.inert = true;
-    document.body.classList.remove("modal-scroll-locked");
-
-    if (lastTriggerElement && typeof lastTriggerElement.focus === "function") {
-      lastTriggerElement.focus();
-    }
-  };
-
-  roleTriggerBtns.forEach((btn) => {
-    btn.addEventListener("click", (event) => {
-      const roleKey = btn.getAttribute("data-open-role-modal") || "hr";
-      openLoginModal(roleKey, event.currentTarget, true);
-    });
-  });
-
-  if (closeModalBtn) {
-    closeModalBtn.addEventListener("click", closeLoginModal);
-  }
-
-  if (backToRolesBtn) {
-    backToRolesBtn.addEventListener("click", closeLoginModal);
-  }
-
-  if (modalBackdrop && modalDialog) {
-    modalBackdrop.addEventListener("click", (event) => {
-      if (isSubmitting) return;
-      if (event.target === modalBackdrop) {
-        closeLoginModal();
-        return;
-      }
-      const rect = modalDialog.getBoundingClientRect();
-      const insideDialog =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (!insideDialog) {
-        closeLoginModal();
-      }
-    });
-  }
-
-  /* --------------------------------------------------------------------------
-     5. Keyboard Accessibility: Escape & Focus Trap inside Modal
-     -------------------------------------------------------------------------- */
-  document.addEventListener("keydown", (event) => {
-    if (!modalBackdrop || !modalBackdrop.classList.contains("is-open")) return;
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeLoginModal();
-      return;
-    }
-
-    if (event.key === "Tab" && modalDialog) {
-      const focusableSelectors = [
-        "button:not([disabled])",
-        "a[href]",
-        "input:not([disabled]):not([type='hidden'])",
-        "[tabindex]:not([tabindex='-1'])",
-      ].join(", ");
-
-      const focusableNodes = [
-        ...modalDialog.querySelectorAll(focusableSelectors),
-      ].filter((el) => el.offsetParent !== null);
-
-      if (focusableNodes.length === 0) return;
-
-      const firstNode = focusableNodes[0];
-      const lastNode = focusableNodes[focusableNodes.length - 1];
-
-      if (event.shiftKey && document.activeElement === firstNode) {
-        event.preventDefault();
-        lastNode.focus();
-      } else if (!event.shiftKey && document.activeElement === lastNode) {
-        event.preventDefault();
-        firstNode.focus();
-      }
-    }
-  });
-
-  /* --------------------------------------------------------------------------
-     6. Show / Hide Password Toggle
+     2. Accessible Show / Hide Password Toggle
      -------------------------------------------------------------------------- */
   if (togglePasswordBtn && passwordInput) {
     togglePasswordBtn.addEventListener("click", () => {
-      const isPassword = passwordInput.getAttribute("type") === "password";
-      const nextType = isPassword ? "text" : "password";
-      passwordInput.setAttribute("type", nextType);
-      togglePasswordBtn.setAttribute("data-visible", String(isPassword));
-      togglePasswordBtn.setAttribute(
-        "aria-label",
-        isPassword ? "Hide password" : "Show password"
-      );
-      togglePasswordBtn.setAttribute(
-        "title",
-        isPassword ? "Hide password" : "Show password"
-      );
+      const reveal = passwordInput.getAttribute("type") === "password";
+      passwordInput.setAttribute("type", reveal ? "text" : "password");
+      togglePasswordBtn.setAttribute("data-visible", String(reveal));
+      togglePasswordBtn.setAttribute("aria-pressed", String(reveal));
+      const label = reveal ? "Hide password" : "Show password";
+      togglePasswordBtn.setAttribute("aria-label", label);
+      togglePasswordBtn.setAttribute("title", label);
     });
   }
 
   /* --------------------------------------------------------------------------
-     7. Duplicate Submission Prevention & Loading Feedback
+     3. Client-Side Validation, Duplicate-Submit Guard & Loading State
      -------------------------------------------------------------------------- */
+  const setFieldError = (input, errorEl, message) => {
+    if (!input || !errorEl) return;
+    if (message) {
+      input.setAttribute("aria-invalid", "true");
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    } else {
+      input.removeAttribute("aria-invalid");
+      errorEl.textContent = "";
+      errorEl.hidden = true;
+    }
+  };
+
+  const setBannerError = (message) => {
+    if (!clientAlert || !clientAlertMessage) return;
+    if (message) {
+      clientAlertMessage.textContent = message;
+      clientAlert.hidden = false;
+    } else {
+      clientAlertMessage.textContent = "";
+      clientAlert.hidden = true;
+    }
+  };
+
+  const validateFields = () => {
+    const emailVal = emailInput ? emailInput.value.trim() : "";
+    const passwordVal = passwordInput ? passwordInput.value : "";
+    let firstInvalid = null;
+
+    if (!emailVal) {
+      setFieldError(emailInput, emailError, "Please enter your email address.");
+      firstInvalid = firstInvalid || emailInput;
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      setFieldError(emailInput, emailError, "Please enter a valid email address.");
+      firstInvalid = firstInvalid || emailInput;
+    } else {
+      setFieldError(emailInput, emailError, "");
+    }
+
+    if (!passwordVal) {
+      setFieldError(passwordInput, passwordError, "Please enter your password.");
+      firstInvalid = firstInvalid || passwordInput;
+    } else {
+      setFieldError(passwordInput, passwordError, "");
+    }
+
+    if (firstInvalid) {
+      setBannerError("Please check the highlighted fields before signing in.");
+      firstInvalid.focus();
+      return false;
+    }
+
+    setBannerError("");
+    return true;
+  };
+
+  if (emailInput) {
+    emailInput.addEventListener("input", () => {
+      if (emailInput.getAttribute("aria-invalid") === "true") {
+        setFieldError(emailInput, emailError, "");
+        setBannerError("");
+      }
+    });
+  }
+
+  if (passwordInput) {
+    passwordInput.addEventListener("input", () => {
+      if (passwordInput.getAttribute("aria-invalid") === "true") {
+        setFieldError(passwordInput, passwordError, "");
+        setBannerError("");
+      }
+    });
+  }
+
+  const resetSubmittingState = () => {
+    isSubmitting = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove("is-submitting");
+    }
+    if (submitBtnText) {
+      submitBtnText.textContent = "Sign In";
+    }
+  };
+
   if (loginForm && submitBtn) {
     loginForm.addEventListener("submit", (event) => {
       if (isSubmitting) {
@@ -291,45 +194,27 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      if (!loginForm.checkValidity()) {
+      if (!validateFields()) {
+        event.preventDefault();
         return;
       }
 
       isSubmitting = true;
       submitBtn.disabled = true;
       submitBtn.classList.add("is-submitting");
-
       if (submitBtnText) {
-        submitBtnText.textContent = "Authenticating...";
+        submitBtnText.textContent = "Signing in...";
       }
     });
   }
 
-  /* --------------------------------------------------------------------------
-     8. Initialize Default or Server-Restored Portal State
-     -------------------------------------------------------------------------- */
-  const initialPortalRole =
-    modalDialog?.getAttribute("data-initial-role") || "";
-  const shouldOpenInitially =
-    modalBackdrop?.getAttribute("data-initial-open") === "true";
-
-  if (
-    initialPortalRole === "admin" ||
-    initialPortalRole === "hr" ||
-    initialPortalRole === "employee"
-  ) {
-    setModalRole(initialPortalRole, true);
-  } else {
-    setModalRole("hr", false);
+  // Smart initial focus: if email is pre-filled after a failed attempt, focus password directly
+  if (emailInput && passwordInput && emailInput.value.trim() !== "") {
+    passwordInput.focus();
   }
 
-  if (shouldOpenInitially) {
-    if (modalBackdrop) {
-      modalBackdrop.inert = false;
-    }
-    document.body.classList.add("modal-scroll-locked");
-  } else if (modalBackdrop) {
-    modalBackdrop.inert = true;
-  }
+  // Restore button state cleanly if navigating back via bfcache
+  window.addEventListener("pageshow", () => {
+    resetSubmittingState();
+  });
 });
-

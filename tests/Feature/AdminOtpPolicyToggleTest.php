@@ -218,7 +218,6 @@ class AdminOtpPolicyToggleTest extends TestCase
             '_csrf_token' => csrf_token(),
             'email'       => $this->employeeEmail,
             'password'    => $this->password,
-            'portal_role' => 'employee',
         ];
         $authController->login();
 
@@ -237,7 +236,6 @@ class AdminOtpPolicyToggleTest extends TestCase
             '_csrf_token' => csrf_token(),
             'email'       => $this->employeeEmail,
             'password'    => $this->password,
-            'portal_role' => 'employee',
         ];
         $authController->login();
 
@@ -286,7 +284,6 @@ class AdminOtpPolicyToggleTest extends TestCase
             '_csrf_token' => csrf_token(),
             'email'       => $this->employeeEmail,
             'password'    => $this->password,
-            'portal_role' => 'employee',
         ];
         $authController->login();
 

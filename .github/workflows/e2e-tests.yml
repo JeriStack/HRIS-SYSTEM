@@ -98,9 +98,21 @@ jobs:
           tools: composer
           coverage: none
 
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        shell: bash
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer Dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-e2e-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-e2e-
+
       - name: Install Composer dependencies
         shell: bash
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
       - name: Initialize Test Database Schema & Seed Data
         shell: bash
@@ -121,7 +133,7 @@ jobs:
           # request (or the browser's background realtime/notification calls) blocks the
           # form POST a test is waiting on. Workers let requests run in parallel, and the
           # router logs each request's duration for the uploaded artifacts.
-          export PHP_CLI_SERVER_WORKERS=4
+          export PHP_CLI_SERVER_WORKERS=6
           export PHP_REQUEST_TIMING_LOG=/tmp/php_request_timing.log
           php -S 127.0.0.1:8080 -t public/ scripts/ci/php-server-router.php > /tmp/php_server.log 2>&1 &
           echo "Waiting for PHP application server to be reachable..."
@@ -161,17 +173,17 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: 'e2e-tests/requirements.txt'
 
       - name: Install Python Automation Dependencies
         shell: bash
         run: |
-          python -m pip install --upgrade pip
           pip install -r e2e-tests/requirements.txt
 
       - name: Execute Selenium E2E Test Suite
         shell: bash
         run: |
-          python -m pytest e2e-tests/tests/ -v --browser=chrome --headless --app-url=http://127.0.0.1:8080 --html=e2e-tests/reports/report.html --self-contained-html --reruns 2 --reruns-delay 5 --only-rerun "TimeoutException" --only-rerun "TimeoutError" --only-rerun "ReadTimeout"
+          python -m pytest e2e-tests/tests/ -v -n 2 --dist loadfile --browser=chrome --headless --app-url=http://127.0.0.1:8080 --html=e2e-tests/reports/report.html --self-contained-html --reruns 2 --reruns-delay 2 --only-rerun "TimeoutException" --only-rerun "TimeoutError" --only-rerun "ReadTimeout"
 
       - name: Upload Test Report & Failure Screenshots
         if: always()

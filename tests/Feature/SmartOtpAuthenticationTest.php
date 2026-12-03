@@ -263,7 +263,7 @@ class SmartOtpAuthenticationTest extends TestCase
         $this->assertCount(1, $harness['sentOtps']);
 
         $r2 = $this->submitVerifyOtp($ctrl, $harness['sentOtps'][0], false);
-        $this->assertSame('/dashboard', $r2);
+        $this->assertSame('/employee/dashboard', $r2);
         $this->assertTrue(isAuthenticated());
         $this->assertArrayNotHasKey('nexora_td', $_COOKIE);
 
@@ -285,7 +285,7 @@ class SmartOtpAuthenticationTest extends TestCase
 
         // 1. Untrusted login + remember_device checked
         $this->assertSame('/verify-otp', $this->submitLogin($ctrl, $this->empEmail, $this->password));
-        $this->assertSame('/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][0], true));
+        $this->assertSame('/employee/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][0], true));
 
         $initialCookie = $_COOKIE['nexora_td'] ?? '';
         $this->assertNotSame('', $initialCookie);
@@ -307,7 +307,7 @@ class SmartOtpAuthenticationTest extends TestCase
 
         // 4. Valid cookie + RIGHT password -> skips OTP, establishes session directly, rotates validator, keeps fixed expiry
         $rTrusted = $this->submitLogin($ctrl, $this->empEmail, $this->password);
-        $this->assertSame('/dashboard', $rTrusted);
+        $this->assertSame('/employee/dashboard', $rTrusted);
         $this->assertTrue(isAuthenticated());
         $this->assertCount(1, $harness['sentOtps'], 'Trusted device login must NOT send a new OTP email.');
 
@@ -350,7 +350,7 @@ class SmartOtpAuthenticationTest extends TestCase
 
         // HR logs in and trusts browser -> 7 days fixed expiration
         $this->assertSame('/verify-otp', $this->submitLogin($ctrl, $this->hrEmail, $this->password));
-        $this->assertSame('/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][0], true));
+        $this->assertSame('/hr/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][0], true));
         $hrCookie = $_COOKIE['nexora_td'] ?? '';
         $hrRows = (new TrustedDevice())->listForUser($this->hrUserId);
         $this->assertSame(7, (int)$hrRows[0]['trust_days']);
@@ -418,7 +418,7 @@ class SmartOtpAuthenticationTest extends TestCase
         (new AuthRiskService())->flagEmailChanged($this->empUserId);
         $_COOKIE['nexora_td'] = $empCookie;
         $this->assertSame('/verify-otp', $this->submitLogin($ctrl, $this->empEmail, $this->password));
-        $this->assertSame('/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][2], false));
+        $this->assertSame('/employee/dashboard', $this->submitVerifyOtp($ctrl, $harness['sentOtps'][2], false));
         $this->assertNull((new UserAuthSecurityState())->getRequiredStepUpReason($this->empUserId));
     }
 

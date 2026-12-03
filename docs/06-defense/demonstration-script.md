@@ -19,13 +19,12 @@
 
 ## Step-by-Step Live Demonstration Sequence
 
-### Step 1: Introduce NEXORA HR & Three-Role Portal Landing Screen
+### Step 1: Introduce NEXORA HR & Unified Single Login Form
 - **Account / Role Required:** Unauthenticated Visitor
-- **Navigation Path:** `GET /login`
-- **Action to Perform:** Show the NEXORA HR landing screen (`Welcome to NEXORA HR — People. Processes. Progress.`) and highlight the three distinct portal cards: **Admin Portal**, **HR Portal**, and **Employee Portal**. Click **Continue as Admin** to open the accessible Admin Portal modal (`role="dialog"`).
-- **Expected Result:** Modal displays `Admin Portal Login` badge, shield icon, Email/Password fields, and `2FA Email OTP Enabled` indicator.
-- **Screenshot / Evidence:** `docs/screenshots/admin/admin-portal-login.png`
-- **Backup Plan:** Show `docs/screenshots/admin/admin-portal-login.png` and `app/views/auth/login.php`.
+- **Navigation Path:** `GET /` → `GET /login`
+- **Action to Perform:** Show the NEXORA HR landing page (`/`), click **Sign In** to open `/login`, and highlight the unified **Welcome Back** sign-in form (*"Sign in to your account to access your workspace."*). Point out that there is no portal selector or role dropdown — all authorized roles sign in through the same form and the backend automatically resolves their role from MySQL.
+- **Expected Result:** Unified login card displays Email/Password fields, password visibility toggle, Forgot Password link, Sign In button, theme toggle, and dynamic Email OTP status indicator.
+- **Backup Plan:** Show `app/views/auth/login.php` and `AuthController::dashboardPathForRole()`.
 
 ### Step 2: Demonstrate Administrator Login, 2FA Email OTP & Admin Dashboard
 - **Account / Role Required:** Administrator (`role = 'admin'`)
@@ -46,12 +45,12 @@
 - **Screenshot / Evidence:** `docs/screenshots/admin/admin-permission-management.png`
 - **Backup Plan:** Run `vendor/bin/phpunit tests/Feature/DynamicRbacTest.php`.
 
-### Step 4: Sign In to HR Portal & Inspect HR Operational Dashboard
+### Step 4: Sign In as HR Officer & Inspect HR Operational Dashboard
 - **Account / Role Required:** HR Officer (`role = 'hr'`, e.g., `marcus.tan@company.local`)
-- **Navigation Path:** `POST /logout` -> `GET /login` -> **HR Portal** -> `/hr/dashboard`
-- **Action to Perform:** Sign in via the **HR Portal** card, complete 2FA OTP verification, and inspect `/hr/dashboard`.
-- **Expected Result:** Displays total workforce headcount, active employees, pending leave requests, department distribution charts, and live WebSocket connection status.
-- **Screenshot / Evidence:** `docs/screenshots/hr/hr-portal-login.png`, `docs/screenshots/hr/hr-dashboard.png`
+- **Navigation Path:** `POST /logout` → `GET /login` → `/hr/dashboard`
+- **Action to Perform:** Sign in via the unified login form (`/login`) using the HR Officer's email and password, complete 2FA OTP verification (if enabled), and observe automatic redirection to `/hr/dashboard`.
+- **Expected Result:** Backend resolves `role = 'hr'` from MySQL and redirects to `/hr/dashboard`, displaying total workforce headcount, active employees, pending leave requests, department distribution charts, and live WebSocket connection status.
+- **Screenshot / Evidence:** `docs/screenshots/hr/hr-dashboard.png`
 - **Backup Plan:** Show `app/controllers/DashboardController.php` and `app/views/dashboard/hr.php`.
 
 ### Step 5: Create or Inspect an Employee Record
@@ -66,11 +65,11 @@
 
 ### Step 6: Sign In as an Employee & Inspect Self-Service Workspace
 - **Account / Role Required:** Employee (`role = 'employee'`, e.g., `david.cruz@company.local`)
-- **Navigation Path:** `GET /login` -> **Employee Portal** -> `GET /employee/dashboard` & `GET /profile`
-- **Action to Perform:** Sign in through the **Employee Portal**, view `/employee/dashboard` and `/profile`, and demonstrate that navigating to `/admin/dashboard` or `/employees/1` is blocked with `403 Forbidden` (IDOR & RBAC protection).
+- **Navigation Path:** `GET /login` → `GET /employee/dashboard` & `GET /profile`
+- **Action to Perform:** Sign in through the same unified login form (`/login`), observe automatic database-based redirection to `/employee/dashboard`, view `/profile`, and demonstrate that navigating directly to `/admin/dashboard` or `/employees/1` is blocked with `403 Forbidden` (IDOR & RBAC protection).
 - **Expected Result:** Employee sees only their own profile, leave balances, and request history.
-- **Screenshot / Evidence:** `docs/screenshots/employee/employee-portal-login.png`, `docs/screenshots/employee/employee-dashboard.png`
-- **Backup Plan:** Run `vendor/bin/phpunit tests/Feature/AuthorizationTest.php`.
+- **Screenshot / Evidence:** `docs/screenshots/employee/employee-dashboard.png`
+- **Backup Plan:** Run `vendor/bin/phpunit tests/Feature/UnifiedLoginRoleDetectionTest.php` and `tests/Feature/AuthorizationTest.php`.
 
 ### Step 7: Submit a New Leave Request (Business-Day Calculation)
 - **Account / Role Required:** Employee (`role = 'employee'`)

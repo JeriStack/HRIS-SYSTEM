@@ -196,8 +196,10 @@ class AuthController extends ApiController
             $this->error('Your employment account is inactive. Please contact Human Resources.', 403);
         }
 
-        $role = strtolower((string)$user['role']);
-        if ($role !== 'admin' && $role !== 'hr' && $role !== 'employee') {
+        $role = strtolower(trim((string)($user['role'] ?? '')));
+        $dashboardUrl = \App\Controllers\AuthController::dashboardPathForRole($role);
+        if ($dashboardUrl === null) {
+            $this->userModel->logActivity((int)$user['id'], 'AUTH_BLOCKED_ROLE', "API login blocked: Unsupported role '" . (string)($user['role'] ?? '') . "'", 'USER', (string)$user['id']);
             $this->error('Access is restricted to active Admin, HR, and Employee accounts.', 403);
         }
 
@@ -279,6 +281,7 @@ class AuthController extends ApiController
                 'user_id'          => (int)$user['id'],
                 'username'         => $user['username'],
                 'role'             => $role,
+                'dashboard_url'    => $dashboardUrl,
                 'name'             => $displayName,
                 'email'            => $recipientEmail,
                 'csrf_token'       => csrf_token(),
@@ -305,14 +308,15 @@ class AuthController extends ApiController
             );
 
             $this->success([
-                'step'        => 'authenticated',
-                'auth_method' => 'password_only',
-                'user_id'     => (int)$user['id'],
-                'username'    => $user['username'],
-                'role'        => $role,
-                'name'        => $displayName,
-                'email'       => $recipientEmail,
-                'csrf_token'  => csrf_token(),
+                'step'          => 'authenticated',
+                'auth_method'   => 'password_only',
+                'user_id'       => (int)$user['id'],
+                'username'      => $user['username'],
+                'role'          => $role,
+                'dashboard_url' => $dashboardUrl,
+                'name'          => $displayName,
+                'email'         => $recipientEmail,
+                'csrf_token'    => csrf_token(),
             ], 'Authentication successful.');
             return;
         }
@@ -474,8 +478,9 @@ class AuthController extends ApiController
             $this->error('Your account is inactive or no longer available.', 403);
         }
 
-        $role = strtolower((string)$user['role']);
-        if ($role !== 'admin' && $role !== 'hr' && $role !== 'employee') {
+        $role = strtolower(trim((string)($user['role'] ?? '')));
+        $dashboardUrl = \App\Controllers\AuthController::dashboardPathForRole($role);
+        if ($dashboardUrl === null) {
             $this->clearPendingState();
             $this->error('Access is restricted to active Admin, HR, and Employee accounts.', 403);
         }
@@ -519,6 +524,7 @@ class AuthController extends ApiController
             'user_id'          => (int)$user['id'],
             'username'         => $user['username'],
             'role'             => $role,
+            'dashboard_url'    => $dashboardUrl,
             'name'             => $displayName,
             'email'            => $user['email'] ?? null,
             'device_trusted'   => $registeredDevice !== null,
@@ -526,6 +532,65 @@ class AuthController extends ApiController
             'trust_expires_at' => $registeredDevice['expires_at'] ?? null,
             'csrf_token'       => csrf_token(),
         ], 'Authentication successful. Session established.');
+    }
+
+    #[OA\Get(
+        path: "/api/v1/auth/me",
+        summary: "Retrieve current authenticated session identity and role destination",
+        description: "Returns non-sensitive identity, database-verified role, and authorized dashboard destination for the active server-side session cookie.",
+        tags: ["Authentication"],
+        security: [["cookieAuth" => []]],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: "Authenticated user session details",
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: "status", type: "string", example: "success"),
+                        new OA\Property(property: "code", type: "integer", example: 200),
+                        new OA\Property(property: "message", type: "string", example: "Authenticated session verified."),
+                        new OA\Property(
+                            property: "data",
+                            type: "object",
+                            properties: [
+                                new OA\Property(property: "user_id", type: "integer", example: 2),
+                                new OA\Property(property: "username", type: "string", example: "hr01"),
+                                new OA\Property(property: "name", type: "string", example: "Marcus Tan"),
+                                new OA\Property(property: "email", type: "string", example: "marcus.tan@company.local"),
+                                new OA\Property(property: "role", type: "string", example: "hr"),
+                                new OA\Property(property: "dashboard_url", type: "string", example: "/hr/dashboard"),
+                                new OA\Property(property: "employee_id", type: "integer", nullable: true, example: 2),
+                                new OA\Property(property: "auth_method", type: "string", example: "email_otp")
+                            ]
+                        )
+                    ]
+                )
+            ),
+            new OA\Response(
+                response: 401,
+                description: "Unauthenticated or expired session"
+            )
+        ]
+    )]
+    public function me(): void
+    {
+        $user = $this->requireAuth();
+        $role = strtolower(trim((string)($user['role'] ?? '')));
+        $dashboardUrl = \App\Controllers\AuthController::dashboardPathForRole($role);
+        if ($dashboardUrl === null) {
+            $this->error('Unauthorized role assignment.', 403);
+        }
+
+        $this->success([
+            'user_id'       => (int)($user['id'] ?? 0),
+            'username'      => (string)($user['username'] ?? ''),
+            'name'          => (string)($user['name'] ?? ($user['username'] ?? '')),
+            'email'         => $user['email'] ?? null,
+            'role'          => $role,
+            'dashboard_url' => $dashboardUrl,
+            'employee_id'   => isset($user['employee_id']) ? (int)$user['employee_id'] : null,
+            'auth_method'   => (string)($user['login_auth_method'] ?? 'email_otp'),
+        ], 'Authenticated session verified.');
     }
 
     #[OA\Post(

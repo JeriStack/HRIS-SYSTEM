@@ -7,32 +7,104 @@
 
 ---
 
-## 1. Authentication & Authorization Workflow
+## 1. Unified Authentication, Database Role Detection & Authorization Workflow
 
-Traces `AuthController::login()`, `AuthController::verifyOtp()`, `AuthController::verifyTotp()`, `Core\Session::verifyAuthenticatedAccountState()`, and `Core\PermissionMiddleware`.
+Traces `AuthController::login()`, `AuthController::dashboardPathForRole()`, `AuthController::verifyOtp()`, `AuthController::verifyTotp()`, `Api\AuthController::login()`, `Api\AuthController::me()`, `Core\Session::verifyAuthenticatedAccountState()`, `Core\RoleMiddleware`, and `Core\PermissionMiddleware`.
+
+### 1.1 End-to-End Unified Login Flow
 
 ```mermaid
 flowchart TD
-    A(["Visitor Opens /login"]) --> B["Select Portal Card:\nAdmin Portal | HR Portal | Employee Portal"]
-    B --> C["Submit Email + Password + portal_role + CSRF Token"]
-    C --> D{"Rate Limit Exceeded?\n(Account > 5 or IP > 15 in 15m)"}
-    D -- "Yes" --> E["Log AUTH_RATE_LIMITED & Return 429 / Error Flash"]
-    D -- "No" --> F{"User Exists, Active &\nPassword Hash Matches?"}
-    F -- "No" --> G["Log AUTH_FAILED & Return Generic Credential Error"]
-    F -- "Yes" --> H{"Linked Employee Status\n== Terminated / Inactive?"}
-    H -- "Yes" --> I["Log AUTH_BLOCKED_INACTIVE & Deny Sign-In"]
-    H -- "No" --> J{"portal_role Matches\nUser's Assigned Role?"}
-    J -- "No" --> K["Log AUTH_PORTAL_MISMATCH &\nDirect User to Correct Portal (Admin / HR / Employee)"]
-    J -- "Yes" --> L["Generate 6-Digit CSPRNG OTP\nHash with HMAC-SHA256 Pepper + Bcrypt\nSend via SMTP & Redirect to /verify-otp"]
-    L --> M["User Submits 6-Digit Email OTP (or TOTP Backup Code)"]
-    M --> N{"OTP Valid, Unexpired (<=10m)\n& Attempts < 5?"}
-    N -- "No" --> O["Increment Attempts & Return Verification Error"]
-    N -- "Yes" --> P["Mark OTP Used + Session::regenerate()\nStore Session User + Compute SHA-256 auth_fingerprint\nRecord last_mfa_verified_at"]
-    P --> Q{"Role Routing"}
-    Q -- "admin" --> R["Redirect to /admin/dashboard"]
-    Q -- "hr" --> S["Redirect to /hr/dashboard"]
-    Q -- "employee" --> T["Redirect to /employee/dashboard"]
+    A(["Visitor Clicks Sign In on / or Opens /login"]) --> B["Unified Login Form (Welcome Back)\nSubmit Email + Password + CSRF Token"]
+    B --> C{"Rate Limit Exceeded?\n(Account > 5 or IP > 15 in 15m)"}
+    C -- "Yes" --> D["Log AUTH_RATE_LIMITED & Return 429 / Error Flash"]
+    C -- "No" --> E{"User Exists, Active &\npassword_verify() Matches?"}
+    E -- "No" --> F["Log AUTH_FAILED & Return Generic Credential Error"]
+    E -- "Yes" --> G{"Linked Employee Status\n== Terminated / Inactive?"}
+    G -- "Yes" --> H["Log AUTH_BLOCKED_INACTIVE & Deny Sign-In"]
+    G -- "No" --> I["Resolve Role from MySQL\nLEFT JOIN roles r ON u.role_id = r.id\nCOALESCE(LOWER(r.slug), LOWER(u.role))"]
+    I --> J{"Role Recognized?\n(admin | hr | employee)"}
+    J -- "No" --> K["Log AUTH_BLOCKED_ROLE & Deny Access (Fail-Closed)"]
+    J -- "Yes" --> L{"Email OTP Enabled &\nDevice Untrusted?"}
+    L -- "Yes" --> M["Generate 6-Digit CSPRNG OTP\nHash with HMAC-SHA256 Pepper + Bcrypt\nSend via MailService & Redirect to /verify-otp"]
+    M --> N["User Submits 6-Digit Email OTP (or TOTP / Backup Code)"]
+    N --> O{"OTP Valid, Unexpired (<=10m)\n& Attempts < 5?"}
+    O -- "No" --> P["Increment Attempts & Return Verification Error"]
+    O -- "Yes" --> Q["Mark OTP Used + Session::regenerate()\nStore Server Session User + SHA-256 auth_fingerprint\nRecord last_mfa_verified_at"]
+    L -- "No (Trusted Device or OTP Off)" --> Q
+    Q --> R{"Server-Computed Dashboard Route\nAuthController::dashboardPathForRole(role)"}
+    R -- "admin" --> S["Redirect to /admin/dashboard"]
+    R -- "hr" --> T["Redirect to /hr/dashboard"]
+    R -- "employee" --> U["Redirect to /employee/dashboard"]
 ```
+
+### 1.2 Database Role Detection, Session Security & Authorization Controls
+
+- **Single Source of Truth (`User::findByEmail` / `findById` / `findByIdWithAuthState`):** Reuses the existing `users.role_id -> roles.id` foreign-key relationship (`LEFT JOIN roles r ON u.role_id = r.id`) and normalizes `COALESCE(NULLIF(LOWER(TRIM(r.slug)), ''), LOWER(TRIM(u.role))) AS role`. Client-supplied `role`, `portal_role`, or redirect query parameters are completely ignored.
+- **Dashboard Redirection Map (`AuthController::dashboardPathForRole()`):**
+  - `admin` → `/admin/dashboard`
+  - `hr` → `/hr/dashboard`
+  - `employee` → `/employee/dashboard`
+  - Any missing or unrecognized role returns `null`, triggers `AUTH_BLOCKED_ROLE` audit logging, and denies access fail-closed.
+- **Server-Side Session & Cookie Security:** Sessions rotate their ID on login and OTP completion (`Session::regenerate()`), enforce `HttpOnly`, `SameSite=Lax`, and `Secure` (under HTTPS), validate an HMAC/SHA-256 `auth_fingerprint` against live DB state (`status`, `role`, `password_hash`, `role_id`), and invalidate immediately when an account is deactivated or its role changes.
+- **Backend RBAC & Permission Enforcement:** Every protected web and API route runs `AuthMiddleware` plus `RoleMiddleware` and/or `PermissionMiddleware` (`AuthorizationService`), ensuring an Employee or HR user cannot access Admin endpoints or dashboards by URL manipulation.
+- **OTP & Password Recovery:** Preserves `EmailOtp` (6-digit CSPRNG, HMAC-SHA256 pepper + Bcrypt, 10-minute TTL, single-use, max 5 attempts), TOTP + backup codes, Trusted Devices (HMAC-SHA256 signed cookies), the Admin Email OTP on/off toggle (`/admin/settings/auth`), and `/forgot-password` → `/reset-password` token recovery via `MailService` (PHPMailer SMTP / Brevo / Resend HTTPS).
+
+### 1.3 Authentication API Response Schemas
+
+- **`POST /api/v1/auth/login` (OTP Required — `200 OK`):**
+  ```json
+  {
+    "status": "success",
+    "message": "Verification code sent to your email address.",
+    "data": {
+      "otp_required": true,
+      "email_masked": "ad***@company.local",
+      "expires_in_minutes": 10
+    }
+  }
+  ```
+- **`POST /api/v1/auth/login` (Trusted Device / OTP Disabled) or `POST /api/v1/auth/verify-otp` (`200 OK`):**
+  ```json
+  {
+    "status": "success",
+    "message": "Authenticated successfully.",
+    "data": {
+      "otp_required": false,
+      "auth_method": "password_only",
+      "dashboard_url": "/hr/dashboard",
+      "user": {
+        "id": 2,
+        "username": "marcus.tan",
+        "email": "marcus.tan@company.local",
+        "role": "hr",
+        "employee_id": 14,
+        "first_name": "Marcus",
+        "last_name": "Tan"
+      }
+    }
+  }
+  ```
+- **`GET /api/v1/auth/me` (Active Session Inspection — `200 OK`, `401 Unauthorized` when unauthenticated/expired):**
+  ```json
+  {
+    "status": "success",
+    "message": "Authenticated session retrieved.",
+    "data": {
+      "authenticated": true,
+      "dashboard_url": "/admin/dashboard",
+      "user": {
+        "id": 1,
+        "username": "admin",
+        "email": "admin@company.local",
+        "role": "admin",
+        "employee_id": null,
+        "first_name": "System",
+        "last_name": "Administrator"
+      }
+    }
+  }
+  ```
 
 ---
 

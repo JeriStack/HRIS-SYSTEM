@@ -11,9 +11,10 @@ from dotenv import load_dotenv
 E2E_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = E2E_ROOT.parent
 
-# Load .env if present in e2e-tests or repo root
-load_dotenv(E2E_ROOT / ".env")
-load_dotenv(REPO_ROOT / ".env")
+# Load e2e-tests/.env ONLY (never root .env, which may hold remote/cloud DB credentials).
+# override=True ensures an explicit local e2e-tests/.env wins over stale shell DB_* vars
+# (e2e-tests/.env is gitignored and absent in CI, so CI env vars remain authoritative).
+load_dotenv(E2E_ROOT / ".env", override=True)
 
 class Settings:
     # Target Application URL (defaults to running local Docker Nginx stack on port 8080)

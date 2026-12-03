@@ -285,6 +285,7 @@ try {
 
     // Group: Authentication
     $router->get('/api/v1/auth/csrf', [ApiAuthController::class, 'csrf']);
+    $router->get('/api/v1/auth/me', [ApiAuthController::class, 'me'], [AuthMiddleware::class]);
     $router->post('/api/v1/auth/login', [ApiAuthController::class, 'login']);
     $router->post('/api/v1/auth/verify-otp', [ApiAuthController::class, 'verifyOtp']);
     $router->post('/api/v1/auth/resend-otp', [ApiAuthController::class, 'resendOtp']);

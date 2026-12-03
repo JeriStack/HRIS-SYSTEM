@@ -125,17 +125,36 @@ class AuthenticationTest extends TestCase
         $this->assertStringContainsString('name="password"', $viewContent, 'Login view must contain password input.');
         $this->assertStringContainsString('Sign In', $viewContent, 'Login view submit button must be Sign In.');
 
-        // Required NEXORA HR Branding & Three-Role Portal Selection (Admin, HR & Employee)
-        $this->assertStringContainsString('Welcome to NEXORA HR', $viewContent, 'Login view must display Welcome to NEXORA HR heading.');
+        // Unified single login form (NO portal-selection cards, NO role modal, NO hidden portal_role)
+        $this->assertStringContainsString('Welcome Back', $viewContent, 'Unified login view must display neutral Welcome Back heading.');
+        $this->assertStringContainsString('Sign in to your account to access your workspace.', $viewContent, 'Unified login view must display supporting description.');
         $this->assertStringContainsString('People. Processes. Progress.', $viewContent, 'Login view must display brand tagline.');
-        $this->assertStringContainsString('Admin Portal', $viewContent, 'Login view must include Admin Portal card.');
-        $this->assertStringContainsString('Continue as Admin', $viewContent, 'Login view must include Continue as Admin action.');
-        $this->assertStringContainsString('HR Portal', $viewContent, 'Login view must include HR Portal card.');
-        $this->assertStringContainsString('Continue as HR', $viewContent, 'Login view must include Continue as HR action.');
-        $this->assertStringContainsString('Employee Portal', $viewContent, 'Login view must include Employee Portal card.');
-        $this->assertStringContainsString('Continue as Employee', $viewContent, 'Login view must include Continue as Employee action.');
-        $this->assertStringContainsString('role="dialog"', $viewContent, 'Login view must include accessible pop-up modal dialog.');
-        $this->assertStringContainsString('aria-modal="true"', $viewContent, 'Login modal must declare aria-modal="true".');
+        $this->assertStringContainsString('Forgot Password?', $viewContent, 'Unified login view must provide Forgot Password link.');
+        $this->assertStringContainsString('Help &amp; Support', $viewContent, 'Unified login view must provide Help & Support link.');
+        $this->assertStringContainsString('togglePasswordBtn', $viewContent, 'Unified login view must include password visibility toggle.');
+
+        // Pop-up header bar and [hidden] CSS guard (prevents empty alert banner flash)
+        $this->assertStringContainsString('unified-popup-bar', $viewContent, 'Login view must render pop-up header bar.');
+        $this->assertStringContainsString('popup-close-btn', $viewContent, 'Login view must provide pop-up close control.');
+
+        $authCss = file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/auth.css');
+        $landingCss = file_get_contents(dirname(__DIR__, 2) . '/public/assets/css/landing.css');
+        $this->assertStringContainsString('[hidden]', $authCss, 'auth.css must explicitly enforce [hidden] display:none.');
+        $this->assertStringContainsString('[hidden]', $landingCss, 'landing.css must explicitly enforce [hidden] display:none.');
+
+        $landingView = file_get_contents(dirname(__DIR__, 2) . '/app/views/home/index.php');
+        $this->assertStringContainsString('<dialog id="unifiedLoginDialog"', $landingView, 'Landing page must provide native pop-up login dialog.');
+        $this->assertStringContainsString('closedby="any"', $landingView, 'Landing pop-up dialog must enable declarative light-dismiss.');
+        $this->assertStringContainsString('data-open-login-modal', $landingView, 'Landing Sign In controls must trigger pop-up login dialog.');
+        $this->assertStringNotContainsString('portal_role', $landingView, 'Landing page must not contain portal_role inputs.');
+
+        // Portal-selection elements MUST be completely removed
+        $this->assertStringNotContainsString('portal_role', $viewContent, 'Hidden portal_role input must be removed.');
+        $this->assertStringNotContainsString('Continue as Admin', $viewContent, 'Admin portal selection button must be removed.');
+        $this->assertStringNotContainsString('Continue as HR', $viewContent, 'HR portal selection button must be removed.');
+        $this->assertStringNotContainsString('Continue as Employee', $viewContent, 'Employee portal selection button must be removed.');
+        $this->assertStringNotContainsString('Back to Role Selection', $viewContent, 'Back to Role Selection button must be removed.');
+        $this->assertStringNotContainsString('role="dialog"', $viewContent, 'Role-selection modal dialog must be removed.');
 
         // Demo Accounts and shortcuts MUST be completely removed
         $this->assertStringNotContainsString('demo-credentials', $viewContent, 'Demo credentials box must be removed.');
@@ -147,31 +166,15 @@ class AuthenticationTest extends TestCase
         $this->assertStringNotContainsString('Employee@123', $viewContent, 'Hardcoded demo passwords must be removed.');
     }
 
-    public function test_portal_role_mismatch_check_identifies_unauthorized_portal_selection(): void
+    public function test_dashboard_path_for_role_maps_authorized_roles_and_rejects_unknown(): void
     {
-        $hrAccountRole = 'hr';
-        $employeeAccountRole = 'employee';
-
-        // HR user selecting HR portal -> authorized
-        $this->assertTrue($hrAccountRole === 'hr');
-        // Employee user selecting Employee portal -> authorized
-        $this->assertTrue($employeeAccountRole === 'employee');
-
-        // Employee user attempting HR portal -> mismatch rejected
-        $selectedPortal = 'hr';
-        $this->assertNotSame(
-            $selectedPortal,
-            $employeeAccountRole,
-            'Employee account must be rejected when attempting HR Portal sign-in.'
-        );
-
-        // HR user attempting Employee portal -> mismatch rejected
-        $selectedEmpPortal = 'employee';
-        $this->assertNotSame(
-            $selectedEmpPortal,
-            $hrAccountRole,
-            'HR account must be rejected when attempting Employee Portal sign-in.'
-        );
+        $this->assertSame('/admin/dashboard', \App\Controllers\AuthController::dashboardPathForRole('admin'));
+        $this->assertSame('/hr/dashboard', \App\Controllers\AuthController::dashboardPathForRole('hr'));
+        $this->assertSame('/employee/dashboard', \App\Controllers\AuthController::dashboardPathForRole('employee'));
+        $this->assertSame('/admin/dashboard', \App\Controllers\AuthController::dashboardPathForRole(' ADMIN '));
+        $this->assertNull(\App\Controllers\AuthController::dashboardPathForRole('superadmin'));
+        $this->assertNull(\App\Controllers\AuthController::dashboardPathForRole(''));
+        $this->assertNull(\App\Controllers\AuthController::dashboardPathForRole(null));
     }
 
     public function test_user_creation_enforces_strict_roles_and_hashes_passwords(): void

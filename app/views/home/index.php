@@ -36,6 +36,8 @@
   $cssVer = file_exists($cssPath) ? filemtime($cssPath) : '3.0';
   $jsPath = __DIR__ . '/../../../public/assets/js/landing.js';
   $jsVer = file_exists($jsPath) ? filemtime($jsPath) : '3.0';
+  $isSignedIn = isAuthenticated();
+  $loginModalAttr = $isSignedIn ? '' : ' data-open-login-modal';
   ?>
 
   <link
@@ -141,8 +143,8 @@
 
         <a
           class="btn btn-primary header-cta"
-          href="<?= e(url('/login')) ?>">
-          Login
+          href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>
+          Sign In
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
             <polyline points="10 17 15 12 10 7"></polyline>
@@ -187,8 +189,8 @@
       <div class="mobile-drawer-footer">
         <a
           class="btn btn-primary mobile-drawer-cta"
-          href="<?= e(url('/login')) ?>">
-          Login to NEXORA HR
+          href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>
+          Sign In to NEXORA HR
         </a>
 
         <a
@@ -239,8 +241,8 @@
           <div class="hero-actions">
             <a
               class="btn btn-primary btn-lg"
-              href="<?= e(url('/login')) ?>">
-              Get Started
+              href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>
+              Sign In
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
@@ -547,16 +549,6 @@
                 </ul>
               </details>
             </div>
-
-            <div class="role-card-footer">
-              <a class="btn btn-primary role-cta" href="<?= e(url('/login')) ?>">
-                Sign In to HR Workspace
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                  <polyline points="12 5 19 12 12 19"></polyline>
-                </svg>
-              </a>
-            </div>
           </article>
 
           <!-- Employees Experience -->
@@ -617,16 +609,6 @@
                   </li>
                 </ul>
               </details>
-            </div>
-
-            <div class="role-card-footer">
-              <a class="btn btn-secondary role-cta" href="<?= e(url('/login')) ?>">
-                Sign In to Employee Portal
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                  <polyline points="12 5 19 12 12 19"></polyline>
-                </svg>
-              </a>
             </div>
           </article>
 
@@ -808,7 +790,7 @@
           <div class="cta-actions">
             <a
               class="btn btn-cta-white btn-lg"
-              href="<?= e(url('/login')) ?>">
+              href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>
               Access NEXORA HR
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -870,14 +852,14 @@
           <ul class="footer-links-list" role="list">
             <li><a class="footer-link" href="#roles">Admin, HR &amp; Employee Roles</a></li>
             <li><a class="footer-link" href="#security">Security &amp; Reliability</a></li>
-            <li><a class="footer-link" href="<?= e(url('/login')) ?>">Sign In</a></li>
+            <li><a class="footer-link" href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>Sign In</a></li>
           </ul>
         </div>
 
         <div>
           <h3 class="footer-col-title">System Access</h3>
           <ul class="footer-links-list" role="list">
-            <li><a class="footer-link" href="<?= e(url('/login')) ?>">Account Login</a></li>
+            <li><a class="footer-link" href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>Account Login</a></li>
             <li><a class="footer-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a></li>
             <li><a class="footer-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password</a></li>
             <li><a class="footer-link" href="<?= e(url('/auth/support/track')) ?>">Track Support Request</a></li>
@@ -897,12 +879,153 @@
           <span aria-hidden="true">&bull;</span>
           <a href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
           <span aria-hidden="true">&bull;</span>
-          <a href="<?= e(url('/login')) ?>">Login</a>
+          <a href="<?= e(url('/login')) ?>"<?= $loginModalAttr ?>>Login</a>
         </div>
       </div>
 
     </div>
   </footer>
+
+  <?php if (!$isSignedIn): ?>
+  <!-- Native Top-Layer Unified Login Pop-Up Dialog -->
+  <dialog id="unifiedLoginDialog" class="nexora-login-dialog" closedby="any" aria-labelledby="landingLoginHeading">
+    <div class="nexora-dialog-surface">
+      <div class="nexora-dialog-topbar">
+        <span class="nexora-dialog-brand">
+          <img
+            src="<?= e(asset('img/nexora-logo-icon.png')) ?>"
+            alt=""
+            width="24"
+            height="24"
+            decoding="async">
+          <span class="nexora-dialog-wordmark">
+            <span class="brand-title-navy">NEXORA</span>
+            <span class="brand-title-blue">HR</span>
+          </span>
+        </span>
+        <button
+          type="button"
+          id="landingLoginCloseBtn"
+          class="nexora-dialog-close"
+          aria-label="Close sign in dialog"
+          title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="nexora-dialog-header">
+        <h1 id="landingLoginHeading" class="nexora-dialog-title">Welcome Back</h1>
+        <p class="nexora-dialog-subtitle">Sign in to your account to access your workspace.</p>
+      </div>
+
+      <div id="landingLoginAlert" class="nexora-dialog-alert" role="alert" hidden>
+        <svg class="nexora-dialog-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="m15 9-6 6M9 9l6 6" />
+        </svg>
+        <div id="landingLoginAlertMessage"></div>
+      </div>
+
+      <form method="POST" action="<?= e(url('/login')) ?>" id="landingLoginForm" autocomplete="on" novalidate>
+        <?= csrf_field() ?>
+
+        <div class="nexora-form-group">
+          <label for="landingLoginEmail" class="nexora-form-label">Email Address</label>
+          <div class="nexora-input-wrap">
+            <svg class="nexora-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+            <input
+              type="email"
+              id="landingLoginEmail"
+              name="email"
+              class="nexora-form-input"
+              placeholder="name@company.com"
+              required
+              autofocus
+              autocomplete="email"
+              aria-describedby="landingLoginEmailError">
+          </div>
+          <p id="landingLoginEmailError" class="nexora-field-error" role="alert" hidden></p>
+        </div>
+
+        <div class="nexora-form-group">
+          <label for="landingLoginPassword" class="nexora-form-label">Password</label>
+          <div class="nexora-input-wrap">
+            <svg class="nexora-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <input
+              type="password"
+              id="landingLoginPassword"
+              name="password"
+              class="nexora-form-input nexora-form-input-password"
+              placeholder="Enter your password"
+              required
+              autocomplete="current-password"
+              aria-describedby="landingLoginPasswordError">
+            <button
+              type="button"
+              id="landingTogglePasswordBtn"
+              class="nexora-pw-toggle"
+              data-visible="false"
+              aria-pressed="false"
+              aria-label="Show password"
+              title="Show password">
+              <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                <line x1="2" x2="22" y1="2" y2="22" />
+              </svg>
+            </button>
+          </div>
+          <p id="landingLoginPasswordError" class="nexora-field-error" role="alert" hidden></p>
+        </div>
+
+        <div class="nexora-remember-row">
+          <label for="landingRememberMe" class="nexora-remember-label">
+            <input
+              type="checkbox"
+              id="landingRememberMe"
+              name="remember_me"
+              value="1"
+              class="nexora-remember-checkbox">
+            <span>Remember me</span>
+          </label>
+          <a class="nexora-inline-link" href="<?= e(url('/forgot-password')) ?>">Forgot Password?</a>
+        </div>
+
+        <button type="submit" id="landingLoginSubmitBtn" class="nexora-dialog-submit">
+          <svg class="nexora-btn-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          <span id="landingLoginSubmitText">Sign In</span>
+        </button>
+      </form>
+
+      <div class="nexora-dialog-footer">
+        <span class="nexora-dialog-security-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+          <span>Role-Verified Secure Sign-In</span>
+        </span>
+        <span class="nexora-dialog-sep" aria-hidden="true">&middot;</span>
+        <a class="nexora-inline-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
+      </div>
+    </div>
+  </dialog>
+  <?php endif; ?>
 
   <script defer src="<?= e(asset('js/landing.js')) ?>?v=<?= e((string)$jsVer) ?>"></script>
 </body>

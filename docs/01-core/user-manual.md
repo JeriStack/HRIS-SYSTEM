@@ -9,27 +9,24 @@
 
 ## 1. System Access & Multi-Factor Authentication (All Roles)
 
-### 1.1 Portal Selection, Sign-In & 2FA Verification
-- **Purpose:** Authenticate securely into the role-designated NEXORA HR workspace using email/password credentials followed by mandatory 6-digit Email OTP (or RFC 6238 TOTP authenticator / backup code).
-- **Required Access / Permission:** Active user account (`users.status = 'Active'`) and active linked employee status (if applicable); route `GET /login` -> `POST /login` -> `GET /verify-otp` -> `POST /verify-otp`.
+### 1.1 Unified Sign-In, Automatic Role Detection & 2FA Verification
+- **Purpose:** Authenticate any authorized user (`admin`, `hr`, or `employee`) through a single unified login form where the backend automatically resolves the user's verified role from MySQL (`users` joined with `roles`) and redirects them to their role-specific dashboard.
+- **Required Access / Permission:** Active user account (`users.status = 'Active'`), valid database role (`admin`, `hr`, or `employee`), and active linked employee status (if applicable); route `GET /` → `GET /login` → `POST /login` → (`GET /verify-otp` → `POST /verify-otp` when Email OTP is enabled and device is untrusted, or direct dashboard redirect on trusted device / when Admin Email OTP policy is disabled).
 - **Step-by-Step Instructions:**
-  1. Navigate to `/login` (`Welcome to NEXORA HR — People. Processes. Progress.`).
-  2. Select your role portal card on the landing screen:
-     - **Admin Portal** (`Continue as Admin`) for system administrators (`role = 'admin'`).
-     - **HR Portal** (`Continue as HR`) for human resource officers (`role = 'hr'`).
-     - **Employee Portal** (`Continue as Employee`) for workforce self-service (`role = 'employee'`).
-  3. In the accessible modal dialog (`role="dialog"`), enter your **Email Address** (`name="email"`) and **Password** (`name="password"`), then click **Sign In to [Admin/HR/Employee] Portal**.
-  4. Retrieve your 6-digit one-time verification code sent to your registered email address (or local Mailpit inbox at `http://localhost:8025` in development).
-  5. Enter the 6-digit code on `/verify-otp` and click **Verify & Sign In** (or switch to `/verify-totp` if TOTP authenticator is enabled on your account).
+  1. From the NEXORA HR landing page (`/`), click **Sign In** (or navigate directly to `/login`).
+  2. On the unified **Welcome Back** sign-in screen (*"Sign in to your account to access your workspace."*), enter your **Email Address** (`name="email"`) and **Password** (`name="password"`). Use the eye toggle if you need to inspect your password.
+  3. Click **Sign In**. No portal selection or role dropdown is required; the server ignores any client-supplied role parameter and determines your role exclusively from the MySQL database (`roles.slug` via `users.role_id`, falling back to `users.role`).
+  4. If Email OTP is required (and your browser is not yet a trusted device), retrieve the 6-digit one-time verification code sent to your registered email address (or local Mailpit inbox at `http://localhost:8025` in development), enter it on `/verify-otp`, and click **Verify & Sign In** (or switch to `/verify-totp` if a TOTP authenticator is configured).
+  5. If you forgot your password, click **Forgot Password** on the unified login form (`/forgot-password`) to request a single-use, time-limited password reset token delivered via PHPMailer/HTTPS mail.
   6. To sign out at any time, click **Sign Out** in the sidebar/top navigation (`POST /logout`).
-- **Expected Result:** Session ID is rotated (`Session::regenerate()`), a cryptographic `auth_fingerprint` is bound to your session, and you are redirected to your role's home dashboard (`/admin/dashboard`, `/hr/dashboard`, or `/employee/dashboard`).
+- **Expected Result:** Session ID is rotated (`Session::regenerate()`), an HttpOnly/SameSite server-side session cookie and cryptographic `auth_fingerprint` are established, and you are redirected automatically to your database-verified dashboard (`/admin/dashboard`, `/hr/dashboard`, or `/employee/dashboard`).
 - **Validation Messages & Possible Errors:**
   - *Invalid credentials:* `"Invalid email address or password."`
-  - *Portal mismatch:* `"Access denied: Your account is not authorized for the [Selected Portal]. Please sign in through the [Correct Portal]."`
   - *Inactive/terminated account:* `"Your account is currently inactive. Please contact your HR Administrator."`
+  - *Unrecognized or missing role:* `"Your account does not have an authorized workspace role. Please contact your Administrator."` (logged as `AUTH_BLOCKED_ROLE`).
   - *Expired or invalid OTP:* `"Invalid or expired verification code. Please try again."`
   - *Rate limit exceeded:* `"Too many login attempts. Please wait 15 minutes before trying again."`
-- **Screenshot Reference:** `docs/screenshots/admin/admin-portal-login.png`, `docs/screenshots/hr/hr-portal-login.png`, `docs/screenshots/employee/employee-portal-login.png`
+- **Session Inspection API:** Authenticated clients can retrieve their verified session profile and server-computed `dashboard_url` via `GET /api/v1/auth/me` (no secrets or session tokens stored in `localStorage`).
 
 ---
 
@@ -41,7 +38,7 @@
 - **Purpose:** Monitor system-wide user account metrics, role distribution, security events, and administrative quick actions.
 - **Required Access / Permission:** `admin` role (`admin_dashboard` capability); route `GET /admin/dashboard`.
 - **Step-by-Step Instructions:**
-  1. Sign in via the **Admin Portal**.
+  1. Sign in via the unified login form (`/login`) with an active Administrator account; NEXORA HR automatically detects `role = 'admin'` from MySQL and redirects to `/admin/dashboard`.
   2. Review the summary KPI cards (Total System Users, Active Administrators, Active HR Officers, Active Employees, Recent Security Events).
   3. Use the quick-navigation cards or sidebar links to jump to **User Management**, **Roles & Permissions**, **Admin Provisioning**, **Security Events**, **System Health**, or **Audit Trail**.
 - **Expected Result:** Real-time governance metrics render with zero layout shift (backed by the Skeleton Screen system during async refreshes).
