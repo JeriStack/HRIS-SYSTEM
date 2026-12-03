@@ -236,7 +236,7 @@ $emailPlaceholder = match ($activeVisualRole) {
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
-                <span>Protected by Two-Factor Email OTP Verification &bull; Strict Role-Based Access</span>
+                <span><?= !isset($otpEnabled) || $otpEnabled ? 'Protected by Two-Factor Email OTP Verification &bull; Strict Role-Based Access' : 'Strict Role-Based Access &bull; Email OTP Temporarily Off' ?></span>
             </div>
             <nav class="auth-help-links" aria-label="Sign-in help">
                 <a class="auth-help-link" href="<?= e(url('/auth/help')) ?>">Help &amp; Support</a>
@@ -380,7 +380,7 @@ $emailPlaceholder = match ($activeVisualRole) {
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
                         <path d="m9 12 2 2 4-4" />
                     </svg>
-                    <span>2FA Email OTP Enabled</span>
+                    <span><?= !isset($otpEnabled) || $otpEnabled ? '2FA Email OTP Enabled' : 'Password Sign-In (OTP Off)' ?></span>
                 </span>
             </div>
         </div>

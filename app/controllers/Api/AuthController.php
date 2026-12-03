@@ -9,6 +9,7 @@ namespace App\Controllers\Api;
 use Core\Session;
 use App\Models\User;
 use App\Models\EmailOtp;
+use App\Models\SystemSetting;
 use App\Models\UserTotp;
 use App\Services\AuthRiskService;
 use App\Services\MailService;
@@ -23,19 +24,30 @@ class AuthController extends ApiController
     private MailService $mailService;
     private TrustedDeviceService $trustedDeviceService;
     private AuthRiskService $riskService;
+    private ?SystemSetting $systemSetting;
 
     public function __construct(
         ?User $userModel = null,
         ?EmailOtp $otpModel = null,
         ?MailService $mailService = null,
         ?TrustedDeviceService $trustedDeviceService = null,
-        ?AuthRiskService $riskService = null
+        ?AuthRiskService $riskService = null,
+        ?SystemSetting $systemSetting = null
     ) {
         $this->userModel            = $userModel ?? new User();
         $this->otpModel             = $otpModel ?? new EmailOtp();
         $this->mailService          = $mailService ?? new MailService();
         $this->trustedDeviceService = $trustedDeviceService ?? new TrustedDeviceService();
         $this->riskService          = $riskService ?? new AuthRiskService();
+        $this->systemSetting        = $systemSetting;
+    }
+
+    private function isEmailOtpEnabled(): bool
+    {
+        if ($this->systemSetting === null) {
+            $this->systemSetting = new SystemSetting();
+        }
+        return $this->systemSetting->isOtpEnabled();
     }
 
     #[OA\Get(
@@ -271,6 +283,37 @@ class AuthController extends ApiController
                 'email'            => $recipientEmail,
                 'csrf_token'       => csrf_token(),
             ], 'Authentication successful via trusted device.');
+            return;
+        }
+
+        // System-wide Email OTP toggle (Administrator runtime policy)
+        if (!$this->isEmailOtpEnabled()) {
+            $displayName = $this->establishAuthenticatedSession(
+                $user,
+                $role,
+                'password_only',
+                null,
+                null
+            );
+
+            $this->userModel->logActivity(
+                (int)$user['id'],
+                'AUTH_LOGIN',
+                "User {$user['username']} completed API login via password (Email OTP disabled by system policy) ({$role})",
+                'USER',
+                (string)$user['id']
+            );
+
+            $this->success([
+                'step'        => 'authenticated',
+                'auth_method' => 'password_only',
+                'user_id'     => (int)$user['id'],
+                'username'    => $user['username'],
+                'role'        => $role,
+                'name'        => $displayName,
+                'email'       => $recipientEmail,
+                'csrf_token'  => csrf_token(),
+            ], 'Authentication successful.');
             return;
         }
 
