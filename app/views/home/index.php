@@ -916,7 +916,7 @@
         </div>
 
         <div class="nexora-dialog-header">
-          <h1 id="landingLoginHeading" class="nexora-dialog-title">Welcome Back 1234</h1>
+          <h1 id="landingLoginHeading" class="nexora-dialog-title">Welcome Back</h1>
           <p class="nexora-dialog-subtitle">Sign in to your account to access your workspace.</p>
         </div>
 
